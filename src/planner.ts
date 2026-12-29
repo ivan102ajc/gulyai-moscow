@@ -24,7 +24,9 @@ export function parse(text: string) {
     day = now.getUTCDay();
   const start =
     Object.keys(stations).find((k) =>
-      q.includes(k.toLowerCase().slice(0, -2)),
+      q.includes(
+        k.endsWith("ая") ? k.toLowerCase().slice(0, -2) : k.toLowerCase(),
+      ),
     ) ||
     (/арбат/.test(q)
       ? "Арбатская"
@@ -40,27 +42,51 @@ export function parse(text: string) {
       : hour >= 21 && !q.includes("сегодня")
         ? 1
         : 0;
-  const digits = q
-    .replace(/(\d)\s+(?=\d)/g, "$1")
-    .match(/(?:до\s*|бюджет\s*)(\d+)/);
+  const until = q.match(/до\s*((?:[01]?\d|2[0-3]):[0-5]\d)/);
+  const rest = q.replace(until?.[0] || "", "");
+  const explicit = rest
+    .match(/(?:^|\D)((?:[01]?\d|2[0-3]):[0-5]\d)/)?.[1]
+    ?.padStart(5, "0");
+  const time =
+    explicit ||
+    clock(
+      60 * Math.min(23, Math.max(!n ? hour : 0, q.includes("вечер") ? 18 : 12)),
+    );
+  const digits =
+    rest
+      .replace(/(\d)\s+(?=\d)/g, "$1")
+      .match(/(?:до\s*|бюджет\s*:?\s*)(\d+)\s*(тыс|к(?![а-я]))?/) ||
+    rest.match(/(\d+)\s*(тыс)?\s*(?:₽|руб)/);
+  const hours = Number(q.match(/(\d+)\s*ч(?:ас[а-я]*|(?![а-я]))/)?.[1] || 5);
   return {
     start,
     date: date(n),
-    time:
-      q.match(/(?:[01]\d|2[0-3]):[0-5]\d/)?.[0] ||
-      clock(
-        60 *
-          Math.min(23, Math.max(!n ? hour : 0, q.includes("вечер") ? 18 : 12)),
+    time,
+    hours: Math.max(
+      1,
+      Math.min(
+        12,
+        until
+          ? Math.floor(
+              (minutes(until[1].padStart(5, "0")) - minutes(time)) / 60,
+            )
+          : hours,
       ),
-    hours: Math.min(12, Number(q.match(/(\d+)\s*ч/)?.[1] || 5)),
+    ),
     budget: q.includes("бесплат")
       ? 0
       : digits
-        ? Number(digits[1])
+        ? Number(digits[1]) * (digits[2] ? 1000 : 1)
         : q.includes("недорог")
           ? 1500
           : 5000,
-    people: kids || pair ? 2 : q.includes("друз") ? 3 : 1,
+    people:
+      Number(q.match(/(\d+)\s*(?:чел|персон|людей)/)?.[1]) ||
+      (kids || pair || /вдво[её]м|двоих/.test(q)
+        ? 2
+        : q.includes("друз")
+          ? 3
+          : 1),
     format: kids
       ? "С детьми"
       : pair
@@ -69,11 +95,17 @@ export function parse(text: string) {
           ? "С друзьями"
           : "Любой",
     mood: q.includes("тихо") ? "Тихо" : "Любая",
-    mode: "Пешком",
+    mode: /авто(?!бус)|машин/.test(q)
+      ? "Авто"
+      : /транспорт|автобус|на метро/.test(q)
+        ? "Транспорт"
+        : "Пешком",
     rain: q.includes("дожд"),
     interests: types.filter(
       (x) =>
-        q.includes(x.toLowerCase().slice(0, 4)) ||
+        q
+          .replace(/театральн[а-я]*/g, "")
+          .includes(x.toLowerCase().slice(0, 4)) ||
         (x === "Кафе" && q.includes("кофе")) ||
         (x === "Виды" && q.includes("красив")),
     ),
@@ -128,7 +160,9 @@ export function score(p: Place, a: Pref, ids: number[]) {
   return (
     d * 4 +
     (a.rain && p.outside ? 6 : 0) +
-    (a.interests.includes(p.type) ? -9 : 0) +
+    (a.interests.includes(p.type) && !ids.some((i) => places[i].type === p.type)
+      ? -9
+      : 0) +
     (ids.some((i) => places[i].type === p.type) ? 3 : 0) +
     (["Свидание", "С друзьями", "С детьми", "Тихо", "Активно"].some(
       (v, i) =>
@@ -147,19 +181,39 @@ export function score(p: Place, a: Pref, ids: number[]) {
       : 0)
   );
 }
-export function suggest(a: Pref) {
+export function suggest(a: Pref, pool: Place[] = places) {
   const ids: number[] = [];
   while (ids.length < 6) {
-    const p = places
-      .filter(
-        (p) =>
-          !ids.includes(p.id) && !plan(a, [...ids, p.id]).rows.at(-1)?.issue,
-      )
-      .sort((x, y) => score(x, a, ids) - score(y, a, ids))[0];
-    if (!p) break;
-    ids.push(p.id);
+    const options = pool
+      .filter((p) => !ids.includes(p.id))
+      .map((p) => {
+        const row = plan(a, [...ids, p.id]).rows.at(-1)!;
+        return { p, row, weight: score(p, a, ids) + row.wait / 9 };
+      })
+      .filter((x) => !x.row.issue)
+      .sort((a, b) => a.weight - b.weight);
+    if (!options.length) break;
+    const best = options[0];
+    const filler =
+      best.row.wait >= 30 && ids.length < 5
+        ? options.slice(1).find(({ p, row }) => {
+            if (row.wait || row.end > best.row.begin || p.type === best.p.type)
+              return false;
+            const after = plan(a, [...ids, p.id, best.p.id]).rows.at(-1)!;
+            return (
+              !after.issue &&
+              after.begin === best.row.begin &&
+              after.wait < best.row.wait
+            );
+          })
+        : undefined;
+    if (filler) ids.push(filler.p.id);
+    ids.push(best.p.id);
   }
   return ids;
+}
+export function isPast(a: Pref) {
+  return Date.parse(`${a.date}T${a.time}:00+03:00`) < Date.now();
 }
 export function decode(s: string): Trip | null {
   try {
@@ -170,12 +224,26 @@ export function decode(s: string): Trip | null {
       ids.length > places.length ||
       !ids.every((i) => Number.isInteger(i) && places[i]) ||
       new Set(ids).size !== ids.length ||
+      typeof a.start !== "string" ||
       !Object.hasOwn(stations, a.start) ||
       !Object.entries(parse("")).every(([k, v]) => typeof a[k] === typeof v) ||
       !Array.isArray(a.interests) ||
       !a.interests.every((v: string) => types.includes(v)) ||
-      !/^\d\d:\d\d$/.test(a.time) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time) ||
       !/^\d{4}-\d\d-\d\d$/.test(a.date) ||
+      new Date(a.date).toISOString().slice(0, 10) !== a.date ||
+      !Number.isInteger(a.hours) ||
+      a.hours < 1 ||
+      a.hours > 12 ||
+      !Number.isInteger(a.budget) ||
+      a.budget < 0 ||
+      a.budget > 1000000 ||
+      !Number.isInteger(a.people) ||
+      !["Авто", "Пешком", "Транспорт"].includes(a.mode) ||
+      !["Тихо", "Активно", "Любая"].includes(a.mood) ||
+      !["Любой", "С детьми", "С друзьями", "Свидание", "Один"].includes(
+        a.format,
+      ) ||
       a.people < 1 ||
       a.people > 30
     )

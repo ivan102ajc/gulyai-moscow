@@ -17,3 +17,43 @@ assert.equal(
 );
 console.log("planner ok");
 for (const p of places) assert(p.point[1] > 37.55 && p.point[1] < 37.7, p.name);
+import { decode } from "./src/planner.ts";
+import test from "node:test";
+test("компания не часы", () => {
+  let x = parse(
+    "Завтра с друзьями 4 человека на авто в 9:30 на 2 часа до 3 000 ₽",
+  );
+  assert.deepEqual(
+    [x.people, x.hours, x.time, x.mode, x.budget],
+    [4, 2, "09:30", "Авто", 3000],
+  );
+  assert.equal(parse("в 12:00 до 18:00").budget, 5000);
+  assert.equal(parse("в 12:00 до 18:00").hours, 6);
+  assert.deepEqual(parse("метро Театральная").interests, []);
+});
+test("вместо ожидания кино — кафе", () => {
+  let x = parse("Кино и кафе на Арбате завтра в 12:00");
+  let rows = plan(x, suggest(x)).rows;
+  assert.equal(rows[0].p.type, "Кафе");
+  assert(rows.some((y) => y.p.type === "Кино"));
+  assert(rows.every((y) => y.wait < 60));
+});
+test("нет посторонних мест", () => {
+  assert.deepEqual(suggest(a, [places[15]]), [15]);
+  assert.deepEqual(suggest(a, []), []);
+});
+test("некорректные ссылки", () => {
+  for (const bad of [
+    { time: "25:99" },
+    { date: "2027-02-29" },
+    { hours: -3 },
+    { people: 1.5 },
+    { budget: -1 },
+    { mode: "other" },
+  ])
+    assert(
+      !decode(
+        encodeURIComponent(JSON.stringify({ a: { ...a, ...bad }, ids: [1] })),
+      ),
+    );
+});

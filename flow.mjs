@@ -15,7 +15,10 @@ try {
   await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: process.env.TMPDIR + "/city.png" });
-  await page.locator("input").first().fill("Бесплатно на ВДНХ на 5 часов");
+  await page
+    .locator("input")
+    .first()
+    .fill("Завтра бесплатно на ВДНХ на 5 часов");
   await click("Подобрать маршрут");
   await page.locator("input[type=time]").fill("12:00");
   await click("Показать места");

@@ -1,5 +1,5 @@
 import { stations } from "./data";
-import { date, types, type Pref } from "./planner";
+import { isPast, date, types, type Pref } from "./planner";
 export function Choice({
   title,
   list,
@@ -48,7 +48,7 @@ export function Planner({
       className="panel"
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        if (!isPast(a)) submit();
       }}
     >
       <h2>Планы на прогулку</h2>
@@ -110,7 +110,15 @@ export function Planner({
         />
         На случай дождя — больше мест под крышей
       </label>
-      <button className="main">
+      {isPast(a) && (
+        <div className="entry" role="alert">
+          Это время уже прошло.
+          <button type="button" onClick={() => set({ ...a, date: date(1) })}>
+            Перенести на завтра
+          </button>
+        </div>
+      )}
+      <button disabled={isPast(a)} className="main disabled:opacity-50">
         {adjusting ? "Пересчитать маршрут" : "Показать места"}
       </button>
     </form>

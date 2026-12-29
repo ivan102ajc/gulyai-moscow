@@ -20,6 +20,7 @@ import {
 import { places, stations, type Place } from "./data";
 import {
   date,
+  isPast,
   parse,
   decode,
   plan,
@@ -82,7 +83,27 @@ const blank = { a: parse(""), ids: [] as number[] };
 function read<T>(key: string, fallback: T): T {
   try {
     const val = JSON.parse(localStorage.getItem("walk:" + key) || "null");
-    return Array.isArray(val) ? (val as T) : fallback;
+    if (!Array.isArray(val)) return fallback;
+    if (key === "likes")
+      return val.filter((i) => Number.isInteger(i) && places[i]) as T;
+    if (key === "progress")
+      return val.filter(
+        (x) =>
+          Array.isArray(x) &&
+          typeof x[0] === "string" &&
+          Number.isInteger(x[1]) &&
+          x[1] >= 0 &&
+          x[1] <= places.length,
+      ) as T;
+    return val.filter((x) =>
+      decode(
+        encodeURIComponent(
+          JSON.stringify(
+            key === "draft" && x?.ids?.length === 0 ? { a: x.a, ids: [0] } : x,
+          ),
+        ),
+      ),
+    ) as T;
   } catch {
     return fallback;
   }
@@ -91,32 +112,40 @@ function App() {
   const [tab, page] = useState(shared ? 2 : 0),
     [q, query] = useState(""),
     [trip, change] = useState<Trip>(
-      shared || read<Trip[]>("draft", [])[0] || blank,
+      () => shared || read<Trip[]>("draft", [])[0] || blank,
     ),
     [draft, set] = useState(trip.a),
-    [likes, like] = useState(read<number[]>("likes", [])),
-    [saved, save] = useState(read<Trip[]>("saved", [])),
-    [history, record] = useState(read<Trip[]>("history", [])),
-    [msg, say] = useState(""),
+    [likes, like] = useState(() => read<number[]>("likes", [])),
+    [saved, save] = useState(() => read<Trip[]>("saved", [])),
+    [history, record] = useState(() => read<Trip[]>("history", [])),
+    [msg, say] = useState(
+      location.hash && !shared
+        ? "Ссылка на маршрут повреждена. Попросите новую."
+        : "",
+    ),
     [filter, F] = useState<Record<string, string>>({}),
-    [working, work] = useState(false),
+    [removed, undo] = useState<Trip | null>(null),
     [link, showLink] = useState(""),
     [story, S] = useState(-1);
-  const [progress, mark] = useState(read<[string, number][]>("progress", [])),
+  const [progress, mark] = useState(() =>
+      read<[string, number][]>("progress", []),
+    ),
     [adjust, setAdjust] = useState(false);
   const key = JSON.stringify(trip),
-    step = progress.find((x) => x[0] === key)?.[1] || 0;
-  function advance(i: number) {
+    step = Math.min(
+      trip.ids.length,
+      progress.find((x) => x[0] === key)?.[1] || 0,
+    );
+  function advance(i: number, target = key) {
     const next: [string, number][] = [
-      [key, i],
-      ...progress.filter((x) => x[0] !== key).slice(0, 39),
+      [target, i],
+      ...progress.filter((x) => x[0] !== target).slice(0, 39),
     ];
     mark(next);
     store("progress", next);
   }
   const { a, ids } = trip,
     r = plan(a, ids),
-    auto = suggest(a),
     same = (t: Trip) => JSON.stringify(t) === JSON.stringify(trip),
     kept = saved.some(same);
   useEffect(() => {
@@ -131,26 +160,54 @@ function App() {
   function store(key: string, x: unknown) {
     try {
       localStorage.setItem("walk:" + key, JSON.stringify(x));
+      return true;
     } catch {
-      say("Не удалось записать в браузер. Скопируйте ссылку.");
+      say("Нет доступа к памяти браузера. Изменения только до перезагрузки.");
+      return false;
     }
   }
   function go(n: number, t = trip) {
-    if (location.hash) window.history.replaceState(null, "", location.pathname);
+    if (location.hash) {
+      store("draft", [t]);
+      window.history.replaceState(null, "", location.pathname);
+    }
+    say("");
+    undo(null);
     page(n);
     showLink("");
     window.scrollTo(0, 0);
     if (n === 2 && t.ids.length) {
       const h = [
         t,
-        ...history.filter((x) => JSON.stringify(x) !== JSON.stringify(t)),
+        ...(ids.length && !same(t) ? [trip] : []),
+        ...history.filter(
+          (x) =>
+            JSON.stringify(x) !== JSON.stringify(t) && !(ids.length && same(x)),
+        ),
       ].slice(0, 12);
       record(h);
       store("history", h);
     }
   }
   function update(t: Trip, n?: number) {
+    if (n === undefined && ids.length && t.ids.length) {
+      // Only the uninterrupted visited prefix can be marked complete after editing.
+      const seen = new Set(ids.slice(0, step));
+      const firstNew = t.ids.findIndex((id) => !seen.has(id));
+      advance(firstNew < 0 ? t.ids.length : firstNew, JSON.stringify(t));
+    }
     change(t);
+    if (location.hash) window.history.replaceState(null, "", location.pathname);
+    if (
+      ids.length &&
+      n !== 2 &&
+      !same(t) &&
+      (n !== undefined || !t.ids.length)
+    ) {
+      const previous = [trip, ...history.filter((x) => !same(x))].slice(0, 12);
+      record(previous);
+      store("history", previous);
+    }
     store("draft", [t]);
     showLink("");
     if (n !== undefined) go(n, t);
@@ -200,9 +257,12 @@ function App() {
           .join(" ")
           .toLowerCase()
           .includes((filter.text || "").trim().toLowerCase()) &&
-        (!filter.fit || !plan(a, [p.id]).rows[0].issue),
+        (!filter.fit ||
+          ids.includes(p.id) ||
+          !plan(a, [...ids, p.id]).rows.at(-1)?.issue),
     )
     .sort((x, y) => score(x, a, []) - score(y, a, []));
+  const auto = tab === 1 && !ids.length ? suggest(a, list) : [];
   function cards(arr: Place[]) {
     return (
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -274,6 +334,7 @@ function App() {
             <button
               aria-label="Удалить маршрут"
               onClick={() => {
+                undo(t);
                 const s = saved.filter((_, k) => k !== i);
                 save(s);
                 store("saved", s);
@@ -289,13 +350,18 @@ function App() {
     );
   }
   function agenda() {
+    const upcoming = events.filter(
+      ([, , h]) => !isPast({ ...a, date: date(), time: clock((h - 1) * 60) }),
+    );
+    const showTomorrow = !upcoming.length;
+    const eventDay = date(showTomorrow ? 1 : 0);
     return (
       <>
         <p>
-          Демонстрационные данные · {date()} · билеты на тестовые события не
-          продаются.
+          Демонстрационные данные · {showTomorrow ? "Завтра" : "Сегодня"},{" "}
+          {eventDay} · билеты на тестовые события не продаются.
         </p>
-        {events.map(([id, title, h]) => {
+        {(showTomorrow ? events : upcoming).map(([id, title, h]) => {
           const p = places[id];
           return (
             <div className="entry" key={id}>
@@ -311,7 +377,7 @@ function App() {
                 onClick={() => {
                   const next = {
                     ...a,
-                    date: date(),
+                    date: eventDay,
                     time: clock((h - 1) * 60),
                     start: p.metro,
                   };
@@ -321,7 +387,8 @@ function App() {
                   );
                 }}
               >
-                Начать с события <ArrowUpRight />
+                {showTomorrow ? "На завтра" : "Начать с события"}{" "}
+                <ArrowUpRight />
               </button>
             </div>
           );
@@ -449,7 +516,7 @@ function App() {
                 </button>
               ))}
             </div>
-            <h2>Сегодня в городе</h2>
+            <h2>События в городе</h2>
             {agenda()}
           </>
         )}
@@ -461,23 +528,22 @@ function App() {
               a={draft}
               set={set}
               submit={() => {
-                work(true);
-                setTimeout(() => {
-                  F({ fit: "1" });
-                  update(
-                    { a: draft, ids: adjust ? ids : [] },
-                    adjust && ids.length ? 2 : 1,
-                  );
-                  work(false);
-                }, 220);
+                F({ fit: "1" });
+                update(
+                  { a: draft, ids: adjust ? ids : [] },
+                  adjust && ids.length ? 2 : 1,
+                );
               }}
             />
-            {working && <p role="status">Сверяем время и расстояния…</p>}
           </>
         )}
         {tab === 1 && (
           <>
             <h2>Места · {list.length}</h2>
+            <p>
+              {a.date} · {a.people} чел. · {a.mode} · {duration(a.hours * 60)}
+              {a.interests.length ? " · " + a.interests.join(", ") : ""}
+            </p>
             <div className="row">
               <button
                 onClick={() => {
@@ -501,6 +567,7 @@ function App() {
             </div>
             <div className="row my-4">
               <input
+                aria-label="Поиск по каталогу"
                 placeholder="Название, район или метро"
                 value={filter.text || ""}
                 onChange={(e) => F({ ...filter, text: e.target.value })}
@@ -509,7 +576,7 @@ function App() {
             </div>
             <details>
               <summary>
-                Фильтры {filter.fit ? "· доступные к началу прогулки" : ""}
+                Фильтры {filter.fit ? "· подходят по времени и бюджету" : ""}
               </summary>
               <div className="fields">
                 {[
@@ -540,6 +607,12 @@ function App() {
             {!list.length && (
               <p>Нет подходящих мест. Расширьте бюджет или сбросьте фильтры.</p>
             )}
+            {!auto.length && !ids.length && !!list.length && (
+              <p>
+                Для автоподбора измените время или бюджет: ни одно из этих мест
+                не подходит.
+              </p>
+            )}
             {cards(list)}
             {!!ids.length && (
               <div className="tray">
@@ -556,9 +629,53 @@ function App() {
         {tab === 2 && (
           <>
             <h2>Моя прогулка</h2>
+            {!!ids.length && isPast(a) && (
+              <div className="entry">
+                Время старта прошло.
+                <button
+                  onClick={() => update({ a: { ...a, date: date(1) }, ids }, 2)}
+                >
+                  Перенести на завтра
+                </button>
+              </div>
+            )}
+            {r.rows.some((x) => x.issue) && (
+              <p role="alert">
+                Проверьте маршрут:{" "}
+                {r.rows
+                  .filter((x) => x.issue)
+                  .map((x) => x.p.name + " — " + x.issue.toLowerCase())
+                  .join("; ")}
+                .
+              </p>
+            )}
             <p>
               {a.date} · {a.time} · м. {a.start} · {a.mode} · {a.people} чел.
             </p>
+            {!!ids.length && (
+              <div className="live">
+                <div className="grow">
+                  <small>
+                    {step < ids.length
+                      ? `Следующая точка · ${step + 1} из ${ids.length}`
+                      : "Все точки пройдены"}
+                  </small>
+                  <h3>{r.rows[step]?.p.name || "Прогулка завершена!"}</h3>
+                  <progress max={ids.length} value={step} />
+                </div>
+                <div className="row">
+                  {step > 0 && (
+                    <button onClick={() => advance(step - 1)}>Назад</button>
+                  )}
+                  <button
+                    className="lime"
+                    onClick={() => advance(step === ids.length ? 0 : step + 1)}
+                  >
+                    {step === ids.length ? "Пройти заново" : "Я на месте"}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="row my-4">
               <button
                 onClick={() => {
@@ -580,12 +697,12 @@ function App() {
                         ? saved.filter((t) => !same(t))
                         : [trip, ...saved];
                       save(s);
-                      store("saved", s);
-                      say(
-                        kept
-                          ? "Убрано из избранного"
-                          : "Сохранено в этом браузере",
-                      );
+                      if (store("saved", s))
+                        say(
+                          kept
+                            ? "Убрано из избранного"
+                            : "Сохранено в этом браузере",
+                        );
                     }}
                   >
                     <Bookmark />
@@ -624,38 +741,14 @@ function App() {
             ) : (
               <>
                 <h3>
-                  {duration(r.total)} · ≈ {r.km.toFixed(1)} км · {money(r.cost)}{" "}
-                  на всех
+                  {duration(r.total)} · ≈ {r.km.toFixed(1)} км · {money(r.cost)}
+                  {r.cost > 0 && a.people > 1 ? " на всех" : ""}
                 </h3>
                 <p>
                   Без стоимости дороги. Линии на карте условные.{" "}
                   {a.rain ? "Захватите зонт. " : ""}Перед выходом уточните часы
                   работы.
                 </p>
-                <div className="live">
-                  <div className="grow">
-                    <small>
-                      {step < ids.length
-                        ? `Следующая точка · ${step + 1} из ${ids.length}`
-                        : "Все точки пройдены"}
-                    </small>
-                    <h3>{r.rows[step]?.p.name || "Прогулка завершена!"}</h3>
-                    <progress max={ids.length} value={step} />
-                  </div>
-                  <div className="row">
-                    {step > 0 && (
-                      <button onClick={() => advance(step - 1)}>Назад</button>
-                    )}
-                    <button
-                      className="lime"
-                      onClick={() =>
-                        advance(step === ids.length ? 0 : step + 1)
-                      }
-                    >
-                      {step === ids.length ? "Пройти заново" : "Я на месте"}
-                    </button>
-                  </div>
-                </div>
                 <div className="layout">
                   <div>
                     {r.rows.map(({ p, travel, begin, end, wait, issue }, i) => (
@@ -665,7 +758,10 @@ function App() {
                           {wait > 0 && " · ожидание " + duration(wait)}
                         </small>
                         <b>
-                          {clock(begin)} – {clock(end)} · {duration(p.min)}
+                          {clock(begin)} – {clock(end)}
+                          {end >= 1440 &&
+                            ` (+${Math.floor(end / 1440)} дн.)`} ·{" "}
+                          {duration(p.min)}
                         </b>
                         <h3>
                           {i < step ? "✓ " : ""}
@@ -726,7 +822,7 @@ function App() {
         )}
         {tab === 3 && (
           <>
-            <h2>Афиша на сегодня</h2>
+            <h2>Ближайшие события</h2>
             {agenda()}
           </>
         )}
@@ -738,6 +834,22 @@ function App() {
               устройстве, отправьте ссылку.
             </p>
             {resumes(saved, true)}
+            {removed && (
+              <div className="entry" role="status">
+                Маршрут удалён
+                <button
+                  onClick={() => {
+                    const s = [removed, ...saved];
+                    save(s);
+                    store("saved", s);
+                    say("");
+                    undo(null);
+                  }}
+                >
+                  Отменить
+                </button>
+              </div>
+            )}
             <h2>Любимые места</h2>
             {likes.length ? (
               cards(places.filter((x) => likes.includes(x.id)))
