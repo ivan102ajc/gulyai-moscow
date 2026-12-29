@@ -1,3 +1,4 @@
+import {Quests,quests} from "./Quests";
 import { Swap } from "./Ideas";
 import Navigator from "./Navigation";
 import { useRoads } from "./useRoads";
@@ -358,6 +359,19 @@ function App() {
   const origin = geo || stations[a.start];
   const dist = (p: Place) => distance(origin, p.point);
   const current = new Date(now + 10800000).toISOString();
+  const visited = useMemo(()=>{const visited = new Set<number>();
+  for (const [raw, n] of progress) {
+    try {
+      const t = JSON.parse(raw);
+      t.ids.slice(0, n).forEach((i: number) => {
+        if (byId[i]) visited.add(i);
+      });
+    } catch {
+      continue;
+    }
+  }
+ return visited},[progress]);
+  const quest=quests.find(q=>q.name===filter.quest);
   const list = useMemo(() => {
     if (tab !== 1) return [];
     const words = normalize(filter.text || "").split(" ");
@@ -379,6 +393,7 @@ function App() {
     return pool
       .filter(
         (p) =>
+          (!filter.fresh||!visited.has(p.id)) && (!quest?.types.length||quest.types.includes(p.type)) &&
           (!filter.type || filter.type === p.type) &&
           (!filter.area || filter.area === p.area) &&
           (!filter.price || p.price <= +filter.price) &&
@@ -417,7 +432,7 @@ function App() {
           ).issue,
       )
       .map((x) => x.p);
-  }, [tab, a, ids, filter, geo, current]);
+  }, [tab, a, ids, filter, geo, current,visited,quest]);
   function F(value: Record<string, string>) {
     setCount(24);
     select(null);
@@ -430,17 +445,6 @@ function App() {
       list.filter((p) => normalize(p.name) === normalize(filter.text));
     return suggest(a, named && named.length ? named : list);
   }, [a, ids, tab, list, geo, filter.text]);
-  const visited = new Set<number>();
-  for (const [raw, n] of progress) {
-    try {
-      const t = JSON.parse(raw);
-      t.ids.slice(0, n).forEach((i: number) => {
-        if (byId[i]) visited.add(i);
-      });
-    } catch {
-      continue;
-    }
-  }
   function links(p: Place) {
     return (
       <div className="row links">
@@ -809,7 +813,7 @@ function App() {
         )}
         {tab === 1 && (
           <>
-            <h2>Места · {list.length.toLocaleString("ru")}</h2>
+            <h2>Места · {list.length.toLocaleString("ru")}</h2>{quest&&<button onClick={()=>F({...filter,quest:""})}>{quest.name} <X/></button>}
             <div className="compactTools">
               <button onClick={geo ? () => setGeo(null) : nearby}>
                 <LocateFixed />
@@ -889,7 +893,7 @@ function App() {
               <summary>
                 Фильтры {filter.fit ? "· подходят по времени и бюджету" : ""}
               </summary>
-              <div className="fields">
+              <button aria-pressed={!!filter.fresh} onClick={()=>F({...filter,fresh:filter.fresh?'':'1'})}>Только непосещённые</button><div className="fields">
                 {[
                   ["type", "Категория", ...types],
                   ["area", "Район", ...districts],
@@ -1246,7 +1250,8 @@ function App() {
                 </button>
               </div>
             </section>
-            <h2>Секрет дня</h2>
+            <Quests visited={visited} browse={name=>{F({quest:name,fresh:"1"});go(1)}}/>
+<h2>Секрет дня</h2>
             {secretOpen ? (
               cards([secret])
             ) : (
