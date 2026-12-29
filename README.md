@@ -1,12 +1,13 @@
-# Гуляй Москва
-React + TypeScript + Tailwind + Leaflet. Node 24+, `npm ci`, `npm run dev`. Сборка: `npm run build`. Vercel публикует main. Проверки: `npm run lint`, `node test.mjs`, `npx playwright install chromium`, затем при работающем Vite `node flow.mjs http://localhost:5173` (задайте TMPDIR для снимков).
+# Шуша · Гуляй Москва
+React + TypeScript + Tailwind + Leaflet. Node 24+, `npm ci`, `npm run dev`. Сборка `npm run build`. Vercel публикует main. Проверки: `npm run lint`, `node test.mjs` (совместимость старых ссылок), `node city.test.mjs`, `npx playwright install chromium webkit`, затем при работающем Vite `node flow.mjs`, `node audit.mjs`, `node shusha.mjs`. Задайте TMPDIR и создайте в нём screenshots. Скрипты принимают URL сайта как первый аргумент. Геопозиция в тестах имитируется.
 
-- src/data.ts — 34 демонстрационных места; часы повторяются ежедневно, сеансы, цены и рейтинги условные. Фото — тематические иллюстрации, не виды конкретных заведений.
-- src/planner.ts — разбор ключевых слов, ранжирование, расчёт пути по прямой с коэффициентом, учёт ожидания и стоимости для группы, декодирование ссылки. Это не навигация и не прогноз погоды.
-- src/Preferences.tsx — параметры. src/Map.tsx — адаптер карты OSM. src/App.tsx — экраны, история, избранное и прогресс в localStorage. Ссылка содержит параметры и точки, но не отметки о посещении. Для пересылки используйте «Поделиться».
-- Для реальных данных нужны интеграции с площадками и билетными операторами, геокодинг и маршрутизация, погода, при желании серверный ключ LLM. Секреты не помещать в клиент. Для демо ключи не требуются.
+## Данные
+public/moscow.json — производная база данных © OpenStreetMap contributors, лицензия [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), [атрибуция](https://www.openstreetmap.org/copyright). Выгрузка 28.12.2026 из [Geofabrik](https://download.geofabrik.de/russia/central-fed-district.html), граница Москвы — отношение 102269. Для обновления скачайте PBF и GeoJSON границы (геометрия MultiPolygon), установите `osmium shapely` в отдельную Python-среду, выполните `python import_city.py region.osm.pbf city.geojson public/moscow.json`, проверьте `node city.test.mjs` и опубликуйте. Автообновления нет. Строка: id, имя, категория, широта, долгота, адрес, график, сайт, платность, коляска, район. ID way + 10¹¹, relation + 2×10¹¹. Включены именованные объекты выбранных категорий, некоторые заведения могут отсутствовать, дублироваться или закрыться. Проверяйте условия у площадок.
+
+src/data.ts сохраняет точки авторских маршрутов для ранее созданных ссылок. src/planner.ts — ключевые слова, оценки расстояния, времени визита и бюджета по категории, opening_hours для расписания (не билеты и не расписание сеансов). src/Map.tsx — карта, навигация открывается отдельно. Открытие карты загружает тайлы OSM. Координаты пользователя используются локально только после разрешения для сортировки; ближайшее метро приблизительное. Погода по центру Москвы от Open-Meteo. src/Shusha.tsx — персонаж. Избранное, история, прогресс и оформление в localStorage. Ссылки не включают координаты устройства. Внешние сайты указаны участниками OSM и не проверены редакцией.
 
 ## Фото Unsplash
+
 - 0: https://images.unsplash.com/photo-1513326738677-b964603b136d
 - 1: https://images.unsplash.com/photo-1520106212299-d99c443e4568
 - 3: https://images.unsplash.com/photo-1547448415-e9f5b28e570d

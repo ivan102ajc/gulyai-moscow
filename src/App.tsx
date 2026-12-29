@@ -4,7 +4,10 @@ import {
   Heart,
   Compass,
   MapPin,
-  CalendarDays,
+  Cat as CatIcon,
+  Moon,
+  Sun,
+  LocateFixed,
   ArrowUpRight,
   ArrowRight,
   Search,
@@ -17,7 +20,21 @@ import {
   Bookmark,
   Clock3,
 } from "lucide-react";
-import { places, stations, type Place } from "./data";
+import { Cat, Skyline } from "./Shusha";
+import { useMemo, useCallback } from "react";
+import { available, nextStop, minutes } from "./planner";
+import {
+  scarves,
+  legacy,
+  places,
+  stations,
+  normalize,
+  byId,
+  nearest,
+  stamp,
+  type Point,
+  type Place,
+} from "./data";
 import {
   date,
   isPast,
@@ -70,14 +87,23 @@ const stories = [
     "11:00",
   ],
 ] as const;
-const events = [
-  [8, "Кино под вечер", 17],
-  [30, "Музыка у реки", 19],
-  [10, "Театральный вечер", 19],
-  [31, "Клубный концерт", 20],
-] as const;
-const nav = ["Главная", "Места", "Маршрут", "Афиша", "Избранное"],
-  icons = [Compass, MapPin, Route, CalendarDays, Heart];
+const nav = ["Главная", "Места", "Маршрут", "Шуша", "Избранное"],
+  icons = [Compass, MapPin, Route, CatIcon, Heart];
+const districts = [
+  ...new Set(places.map((x) => x.area).filter(Boolean)),
+].sort();
+const secrets = places.filter((p) =>
+  ["Виды", "Парк", "Усадьба", "Арт-объект"].includes(p.type),
+);
+const secret =
+  secrets[Math.floor(Date.parse(date()) / 86400000) % secrets.length];
+function setting(k: string) {
+  try {
+    return localStorage.getItem("walk:" + k) || "";
+  } catch {
+    return "";
+  }
+}
 const shared = decode(location.hash.slice(1));
 const blank = { a: parse(""), ids: [] as number[] };
 function read<T>(key: string, fallback: T): T {
@@ -85,7 +111,7 @@ function read<T>(key: string, fallback: T): T {
     const val = JSON.parse(localStorage.getItem("walk:" + key) || "null");
     if (!Array.isArray(val)) return fallback;
     if (key === "likes")
-      return val.filter((i) => Number.isInteger(i) && places[i]) as T;
+      return val.filter((i) => Number.isInteger(i) && byId[i]) as T;
     if (key === "progress")
       return val.filter(
         (x) =>
@@ -93,7 +119,7 @@ function read<T>(key: string, fallback: T): T {
           typeof x[0] === "string" &&
           Number.isInteger(x[1]) &&
           x[1] >= 0 &&
-          x[1] <= places.length,
+          x[1] <= 64,
       ) as T;
     return val.filter((x) =>
       decode(
@@ -123,7 +149,7 @@ function App() {
         ? "Ссылка на маршрут повреждена. Попросите новую."
         : "",
     ),
-    [filter, F] = useState<Record<string, string>>({}),
+    [filter, setFilter] = useState<Record<string, string>>({}),
     [removed, undo] = useState<Trip | null>(null),
     [link, showLink] = useState(""),
     [story, S] = useState(-1);
@@ -131,6 +157,82 @@ function App() {
       read<[string, number][]>("progress", []),
     ),
     [adjust, setAdjust] = useState(false);
+  const [geo, setGeo] = useState<Point | null>(null),
+    [map, setMap] = useState(false),
+    [selected, select] = useState<number | null>(null),
+    [count, setCount] = useState(24),
+    [scarf, dress] = useState(
+      setting("scarf").replaceAll('"', "") || "Мандарин",
+    ),
+    [night, theme] = useState(() =>
+      setting("night")
+        ? setting("night") === "true"
+        : matchMedia("(prefers-color-scheme: dark)").matches,
+    ),
+    [weather, forecast] = useState(""),
+    [secretOpen, reveal] = useState(false),
+    [locating, locate] = useState(false),
+    [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("night", night);
+  }, [night]);
+  useEffect(() => {
+    const ac = new AbortController();
+    fetch(
+      "https://api.open-meteo.com/v1/forecast?latitude=55.75&longitude=37.62&current=temperature_2m,precipitation&timezone=Europe%2FMoscow",
+      { signal: ac.signal },
+    )
+      .then((r) => r.json())
+      .then(({ current: c }) => {
+        if (
+          Number.isFinite(c.temperature_2m) &&
+          Math.abs(Date.parse(c.time + ":00+03:00") - Date.now()) < 7200000
+        )
+          forecast(
+            Math.round(c.temperature_2m) +
+              "°C" +
+              (c.precipitation ? " · осадки" : ""),
+          );
+      })
+      .catch(() => {});
+    return () => ac.abort();
+  }, []);
+  function nearby() {
+    if (!navigator.geolocation) {
+      say("Выберите станцию метро в параметрах");
+      return;
+    }
+    locate(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        locate(false);
+        const pt: Point = [coords.latitude, coords.longitude];
+        const station = nearest(pt);
+        if (distance(stations[station], pt) > 70) {
+          say("Вы далеко от Москвы. Выберите метро вручную");
+          return;
+        }
+        browse();
+        setGeo(pt);
+      },
+      () => {
+        locate(false);
+        say("Нет геопозиции. Выберите станцию метро в параметрах.");
+      },
+      { timeout: 9000, maximumAge: 60000 },
+    );
+  }
+  const cat = (
+    <Cat
+      color={scarves[scarf] || scarves.Мандарин}
+      pet={() => say("Мур-р-р! Ещё за ушком…")}
+    />
+  );
+  const pickMarker = useCallback((id: number) => select(id), []);
   const key = JSON.stringify(trip),
     step = Math.min(
       trip.ids.length,
@@ -174,6 +276,10 @@ function App() {
     say("");
     undo(null);
     page(n);
+    setGeo(null);
+    setMap(false);
+    select(null);
+    setCount(24);
     showLink("");
     window.scrollTo(0, 0);
     if (n === 2 && t.ids.length) {
@@ -223,6 +329,10 @@ function App() {
     go(1);
   }
   function toggle(p: Place) {
+    if (!ids.includes(p.id) && ids.length >= 64) {
+      say("До 64 остановок в одной прогулке");
+      return;
+    }
     const has = ids.includes(p.id);
     update({ a, ids: has ? ids.filter((i) => i !== p.id) : [...ids, p.id] });
     say(has ? "Точка убрана" : p.name + " · добавлено");
@@ -235,34 +345,122 @@ function App() {
       2,
     );
   }
-  const dist = (p: Place) => distance(stations[a.start], p.point);
-  const list = places
-    .filter(
-      (p) =>
-        (!filter.type || filter.type === p.type) &&
-        (!filter.area || filter.area === p.area) &&
-        (!filter.price || p.price <= +filter.price) &&
-        (!filter.rating || +p.rating >= +filter.rating) &&
-        (!filter.km || dist(p) <= +filter.km) &&
-        (!filter.age || p.age <= +filter.age) &&
-        (!filter.where || filter.where === (p.outside ? "Улица" : "Внутри")) &&
-        (!filter.open || (p.open <= +filter.open && p.close > +filter.open)) &&
-        (!filter.kind ||
-          {
-            Семья: !p.age,
-            Свидание: ["Кафе", "Виды", "Парк", "Ресторан"].includes(p.type),
-            Друзья: ["Кино", "Бар", "Клуб", "Концерт"].includes(p.type),
-          }[filter.kind]) &&
-        [p.name, p.metro, p.area, p.type, p.address]
-          .join(" ")
-          .toLowerCase()
-          .includes((filter.text || "").trim().toLowerCase()) &&
-        (!filter.fit ||
+  const origin = geo || stations[a.start];
+  const dist = (p: Place) => distance(origin, p.point);
+  const current = new Date(now + 10800000).toISOString();
+  const list = useMemo(() => {
+    if (tab !== 1) return [];
+    const words = normalize(filter.text || "").split(" ");
+    const focus = geo || stations[a.start];
+    const hour = +current.slice(11, 13) * 60 + +current.slice(14, 16);
+    const exact = words.join(" ");
+    const base = plan(a, ids);
+    const pool =
+      words.join("").length >= 3
+        ? [
+            ...places,
+            ...legacy.filter(
+              (x) =>
+                [1, 9, 11, 14, 15, 16, 25, 27].includes(x.id) &&
+                normalize(x.name).includes(normalize(filter.text)),
+            ),
+          ]
+        : places;
+    return pool
+      .filter(
+        (p) =>
+          (!filter.type || filter.type === p.type) &&
+          (!filter.area || filter.area === p.area) &&
+          (!filter.price || p.price <= +filter.price) &&
+          (!filter.chair || p.chair === "yes") &&
+          (!filter.site || !!p.site) &&
+          (!filter.km || distance(focus, p.point) <= +filter.km) &&
+          (!filter.where ||
+            filter.where === (p.outside ? "Улица" : "Внутри")) &&
+          (!filter.kind ||
+            {
+              Семья: !p.age,
+              Свидание: ["Кафе", "Виды", "Парк", "Ресторан"].includes(p.type),
+              Друзья: ["Кино", "Бар", "Клуб", "Концерт"].includes(p.type),
+            }[filter.kind]) &&
+          words.every((x) => p.search.includes(x)) &&
+          (!filter.open ||
+            available(p.hours, current.slice(0, 10), hour) === true),
+      )
+      .map((p) => ({
+        p,
+        rank:
+          (exact && normalize(p.name) === exact ? -1000 : 0) +
+          (geo ? distance(focus, p.point) : score(p, a, [])),
+      }))
+      .sort((x, y) => x.rank - y.rank)
+      .filter(
+        ({ p }) =>
+          !filter.fit ||
           ids.includes(p.id) ||
-          !plan(a, [...ids, p.id]).rows.at(-1)?.issue),
-    )
-    .sort((x, y) => score(x, a, []) - score(y, a, []));
-  const auto = tab === 1 && !ids.length ? suggest(a, list) : [];
+          !nextStop(
+            a,
+            p,
+            base.rows.at(-1)?.p.point || stations[a.start],
+            minutes(a.time) + base.total,
+            base.cost,
+          ).issue,
+      )
+      .map((x) => x.p);
+  }, [tab, a, ids, filter, geo, current]);
+  function F(value: Record<string, string>) {
+    setCount(24);
+    select(null);
+    setFilter(value);
+  }
+  const auto = useMemo(() => {
+    if (tab !== 1 || ids.length || geo) return [];
+    const named =
+      filter.text &&
+      list.filter((p) => normalize(p.name) === normalize(filter.text));
+    return suggest(a, named && named.length ? named : list);
+  }, [a, ids, tab, list, geo, filter.text]);
+  const visited = new Set<number>();
+  for (const [raw, n] of progress) {
+    try {
+      const t = JSON.parse(raw);
+      t.ids.slice(0, n).forEach((i: number) => {
+        if (byId[i]) visited.add(i);
+      });
+    } catch {
+      continue;
+    }
+  }
+  function links(p: Place) {
+    return (
+      <div className="row links">
+        <a
+          href={
+            "https://yandex.ru/maps/?text=" +
+            encodeURIComponent(p.name + " " + p.point.join(",")) +
+            "&ll=" +
+            [p.point[1], p.point[0]].join(",") +
+            "&z=17&pt=" +
+            [p.point[1], p.point[0]].join(",")
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          На Яндекс Картах ↗
+        </a>
+        {p.site && (
+          <a href={p.site} target="_blank" rel="noreferrer">
+            Сайт ↗
+          </a>
+        )}
+        {p.source && (
+          <a href={p.source} target="_blank" rel="noreferrer">
+            OSM ↗
+          </a>
+        )}
+      </div>
+    );
+  }
   function cards(arr: Place[]) {
     return (
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -270,8 +468,11 @@ function App() {
           const liked = likes.includes(p.id);
           return (
             <article key={p.id}>
-              <div className="photo">
-                <img alt="" loading="lazy" src={"/photos/" + p.img + ".webp"} />
+              <div className={"placehead tone" + (p.id % 4)}>
+                <span>
+                  {p.type}
+                  {visited.has(p.id) ? " · ✓ были здесь" : ""}
+                </span>
                 <button
                   aria-label={"Избранное: " + p.name}
                   aria-pressed={liked}
@@ -287,20 +488,44 @@ function App() {
                 </button>
               </div>
               <div className="body">
-                <small>
-                  {p.type} · {p.age}+ · {p.outside ? "Улица" : "Внутри"} · ★{" "}
-                  {p.rating}
-                </small>
                 <h3>{p.name}</h3>
-                <p>{p.desc}</p>
                 <p>
-                  {p.address} · м. {p.metro}
+                  {p.address || p.area || "Москва"}
                   <br />
-                  {dist(p).toFixed(1)} км от старта · {p.open}:00–{p.close}:00{" "}
-                  {p.slots && " · Сеансы: " + p.slots.join(":00, ") + ":00"}
+                  Ближайшее метро: {p.metro} · ≈ {dist(p).toFixed(1)} км{" "}
+                  {geo ? "от вас" : "от старта"}
                 </p>
+                <small>
+                  {p.hours
+                    ? available(
+                        p.hours,
+                        current.slice(0, 10),
+                        Number(current.slice(11, 13)) * 60 +
+                          Number(current.slice(14, 16)),
+                      ) === true
+                      ? "Открыто по графику"
+                      : available(
+                            p.hours,
+                            current.slice(0, 10),
+                            Number(current.slice(11, 13)) * 60 +
+                              Number(current.slice(14, 16)),
+                          ) === false
+                        ? "Закрыто по графику"
+                        : "Сверьте график"
+                    : "Часы не указаны"}
+                </small>
+                <p>
+                  {p.hours || "Уточните перед визитом"}
+                  {p.chair === "yes" ? " · ♿" : ""}
+                </p>
+                {links(p)}
                 <b>
-                  {money(p.price)} · {duration(p.min)}
+                  {p.fee === "no"
+                    ? "Вход свободный"
+                    : p.price
+                      ? "Запас ≈ " + money(p.price)
+                      : "Без плановых трат"}{" "}
+                  · {duration(p.min)}
                 </b>
                 <button
                   aria-pressed={ids.includes(p.id)}
@@ -323,7 +548,7 @@ function App() {
         <div className="entry" key={i}>
           <button className="resume" onClick={() => update(t, 2)}>
             <span>
-              {t.ids.map((id) => places[id].name).join(" → ")}
+              {t.ids.map((id) => byId[id].name).join(" → ")}
               <small>
                 {t.a.date} · {t.a.time} · {duration(plan(t.a, t.ids).total)}
               </small>
@@ -350,50 +575,37 @@ function App() {
     );
   }
   function agenda() {
-    const upcoming = events.filter(
-      ([, , h]) => !isPast({ ...a, date: date(), time: clock((h - 1) * 60) }),
-    );
-    const showTomorrow = !upcoming.length;
-    const eventDay = date(showTomorrow ? 1 : 0);
     return (
-      <>
-        <p>
-          Демонстрационные данные · {showTomorrow ? "Завтра" : "Сегодня"},{" "}
-          {eventDay} · билеты на тестовые события не продаются.
-        </p>
-        {(showTomorrow ? events : upcoming).map(([id, title, h]) => {
-          const p = places[id];
-          return (
-            <div className="entry" key={id}>
-              <b>{h}:00</b>
-              <div className="grow">
-                <small>
-                  {p.type} · {p.age}+ · {money(p.price)}
-                </small>
-                <h3>{title}</h3>
-                {p.name}
-              </div>
-              <button
-                onClick={() => {
-                  const next = {
-                    ...a,
-                    date: eventDay,
-                    time: clock((h - 1) * 60),
-                    start: p.metro,
-                  };
-                  update(
-                    { a: next, ids: [id, ...ids.filter((i) => i !== id)] },
-                    2,
-                  );
-                }}
-              >
-                {showTomorrow ? "На завтра" : "Начать с события"}{" "}
-                <ArrowUpRight />
-              </button>
-            </div>
-          );
-        })}
-      </>
+      <div className="row">
+        <a href="https://www.afisha.ru/msk/" target="_blank" rel="noreferrer">
+          Афиша Москвы ↗
+        </a>
+        <a
+          href="https://afisha.yandex.ru/moscow"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Яндекс Афиша ↗
+        </a>
+      </div>
+    );
+  }
+  function moods() {
+    return (
+      <div className="row moods">
+        {[
+          ["На свидание", "Свидание кафе и виды"],
+          ["За кофе", "Кафе"],
+          ["С детьми", "С детьми парк"],
+          ["За тишиной", "Тихо сад парк"],
+          ["Без трат", "Бесплатно парк"],
+          ["За искусством", "Галерея музей"],
+        ].map(([label, ask]) => (
+          <button key={ask} onClick={() => edit(ask)}>
+            {label}
+          </button>
+        ))}
+      </div>
     );
   }
   return (
@@ -401,8 +613,8 @@ function App() {
       <header>
         <div className="wrap flex items-center justify-between">
           <button className="logo" onClick={() => go(0)}>
-            <Route />
-            гуляй<span>москва</span>
+            <img width="40" alt="" src="/walk.svg" />
+            Шуша<span>· Москва</span>
           </button>
           <nav>
             {nav.map((v, i) => {
@@ -421,32 +633,52 @@ function App() {
               );
             })}
           </nav>
-          <small>Демо</small>
+          <button
+            className="theme"
+            aria-label="Сменить тему"
+            onClick={() => {
+              theme(!night);
+              store("night", !night);
+            }}
+          >
+            {night ? <Sun /> : <Moon />}
+          </button>
         </div>
       </header>
       <main className="wrap">
         {tab === 0 && (
           <>
             <section className="cover">
+              <Skyline />
+              {cat}
               <div className="kicker">
-                <Footprints /> Городские прогулки
+                <Footprints /> Город в лапках {weather && " · " + weather}
               </div>
               <h1>
-                Куда пойти
+                Ну что, куда
                 <br />
-                <em>в Москве?</em>
+                <em>гуляем?</em>
               </h1>
               <form
                 className="search"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  edit(q);
+                  const text = normalize(q);
+                  if (
+                    text.length > 2 &&
+                    [...places, ...legacy].some(
+                      (p) => normalize(p.name) === text,
+                    )
+                  ) {
+                    F({ text: q });
+                    go(1);
+                  } else edit(q);
                 }}
               >
                 <Search />
                 <input
                   aria-label="Опишите прогулку"
-                  placeholder="Свидание в центре до 5 000 ₽"
+                  placeholder="Кофе и парк на Арбате…"
                   value={q}
                   onChange={(e) => query(e.target.value)}
                 />
@@ -455,17 +687,20 @@ function App() {
                 </button>
               </form>
               <div className="row">
-                {[
-                  "С детьми на ВДНХ",
-                  "Бесплатно на 3 часа",
-                  "Кино и кафе на Арбате",
-                ].map((v) => (
-                  <button key={v} onClick={() => edit(v)}>
-                    {v}
-                  </button>
-                ))}
+                <button disabled={locating} onClick={nearby}>
+                  <LocateFixed />
+                  {locating ? "Ищу…" : "Рядом со мной"}
+                </button>
+                <button onClick={() => go(3)}>Секрет Шуши ↗</button>
+                <button onClick={() => browse()}>
+                  Все места · {places.length.toLocaleString("ru")}
+                </button>
               </div>
             </section>
+            <div className="heading">
+              <h2>Какое настроение?</h2>
+            </div>
+            {moods()}
             {ids.length > 0 && <div className="mt-5">{resumes([trip])}</div>}
             <div className="heading">
               <h2>Готовые прогулки</h2>
@@ -510,13 +745,19 @@ function App() {
             </div>
             <h2>Места по интересам</h2>
             <div className="row">
-              {types.map((x) => (
-                <button key={x} onClick={() => browse(x)}>
-                  {x}
-                </button>
-              ))}
+              {types
+                .filter((x) => places.some((p) => p.type === x))
+                .slice(0, 12)
+                .map((x) => (
+                  <button key={x} onClick={() => browse(x)}>
+                    {x}
+                  </button>
+                ))}
             </div>
-            <h2>События в городе</h2>
+            <button className="main mt-4" onClick={() => browse()}>
+              Все категории
+            </button>
+            <h2>Билеты и события</h2>
             {agenda()}
           </>
         )}
@@ -539,12 +780,46 @@ function App() {
         )}
         {tab === 1 && (
           <>
-            <h2>Места · {list.length}</h2>
-            <p>
+            <h2>Места · {list.length.toLocaleString("ru")}</h2>
+            <div className="row">
+              <button onClick={geo ? () => setGeo(null) : nearby}>
+                <LocateFixed />
+                {geo ? "Убрать геопозицию" : "Рядом со мной"}
+              </button>
+              <button
+                aria-pressed={!!filter.open}
+                onClick={() => F({ ...filter, open: filter.open ? "" : "1" })}
+              >
+                Открыто сейчас
+              </button>
+              <button
+                disabled={!list.length && !map}
+                onClick={() => {
+                  setMap(!map);
+                  select(null);
+                }}
+              >
+                {map ? "Списком" : "На карте"}
+              </button>
+            </div>
+            {geo && (
+              <p>
+                Сортировка от вас. Маршрут начинается у метро {a.start}.{" "}
+                <button
+                  onClick={() => {
+                    update({ a: { ...a, start: nearest(geo) }, ids });
+                    setGeo(null);
+                  }}
+                >
+                  Начать от ближайшего метро · {nearest(geo)}
+                </button>
+              </p>
+            )}
+            <p hidden={!!geo}>
               {a.date} · {a.people} чел. · {a.mode} · {duration(a.hours * 60)}
               {a.interests.length ? " · " + a.interests.join(", ") : ""}
             </p>
-            <div className="row">
+            <div className={geo ? "hidden" : "row"}>
               <button
                 onClick={() => {
                   setAdjust(true);
@@ -565,7 +840,7 @@ function App() {
                 </button>
               )}
             </div>
-            <div className="row my-4">
+            <div className="row my-4 finder">
               <input
                 aria-label="Поиск по каталогу"
                 placeholder="Название, район или метро"
@@ -581,18 +856,20 @@ function App() {
               <div className="fields">
                 {[
                   ["type", "Категория", ...types],
-                  ["area", "Район", ...new Set(places.map((x) => x.area))],
-                  ["price", "До ₽ за человека", "0", "500", "1000", "2000"],
-                  ["rating", "Рейтинг от", "4.6", "4.8", "4.9"],
-                  ["age", "Возраст до", "0", "12"],
+                  ["area", "Район", ...districts],
+                  [
+                    "price",
+                    "План на человека, ₽ до",
+                    "0",
+                    "500",
+                    "1000",
+                    "2000",
+                  ],
+                  ["site", "Есть сайт", "Да"],
+                  ["chair", "Доступно на коляске", "Да"],
                   ["km", "До старта, км", "1", "2", "5"],
                   ["where", "Где", "Улица", "Внутри"],
                   ["kind", "Формат", "Семья", "Свидание", "Друзья"],
-                  [
-                    "open",
-                    "Открыто в час",
-                    ...Array.from({ length: 24 }, (_, i) => String(i)),
-                  ],
                 ].map(([k, title, ...vals]) => (
                   <Choice
                     key={k}
@@ -607,17 +884,60 @@ function App() {
             {!list.length && (
               <p>Нет подходящих мест. Расширьте бюджет или сбросьте фильтры.</p>
             )}
-            {!auto.length && !ids.length && !!list.length && (
+            {!geo && !auto.length && !ids.length && !!list.length && (
               <p>
                 Для автоподбора измените время или бюджет: ни одно из этих мест
                 не подходит.
               </p>
             )}
-            {cards(list)}
+            <p className="note">
+              ©{" "}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+              >
+                OpenStreetMap
+              </a>{" "}
+              · {stamp}. Суммы — запас по категории, не прайс. Время визита
+              ориентировочное.
+            </p>
+            {map && !!list.length ? (
+              <>
+                <p>
+                  Ближайшие результаты: {Math.min(50, list.length)}. Нажмите на
+                  метку, затем на название.
+                </p>
+                <Suspense fallback={<p>Загружаем карту…</p>}>
+                  <CityMap
+                    start={geo ? nearest(geo) : a.start}
+                    ids={list.slice(0, 50).map((p) => p.id)}
+                    explore
+                    choose={pickMarker}
+                  />
+                </Suspense>
+                {selected &&
+                  list.some((p) => p.id === selected) &&
+                  cards([byId[selected]])}
+              </>
+            ) : (
+              <>
+                {cards(list.slice(0, count))}
+                {list.length > count && (
+                  <button
+                    className="main mt-5"
+                    onClick={() => setCount(count + 24)}
+                  >
+                    Показать ещё
+                  </button>
+                )}
+              </>
+            )}
             {!!ids.length && (
               <div className="tray">
                 <b>
-                  {ids.length} · {duration(r.total)} · {money(r.cost)}
+                  {ids.length} · {duration(r.total)} ·{" "}
+                  {r.cost ? "≈ " + money(r.cost) : "Без плановых трат"}
                 </b>
                 <button className="lime" onClick={() => go(2)}>
                   Открыть маршрут
@@ -741,11 +1061,13 @@ function App() {
             ) : (
               <>
                 <h3>
-                  {duration(r.total)} · ≈ {r.km.toFixed(1)} км · {money(r.cost)}
+                  {duration(r.total)} · ≈ {r.km.toFixed(1)} км ·{" "}
+                  {r.cost ? "≈ " + money(r.cost) : "Без плановых трат"}
                   {r.cost > 0 && a.people > 1 ? " на всех" : ""}
                 </h3>
                 <p>
-                  Без стоимости дороги. Линии на карте условные.{" "}
+                  Сумма — примерный запас по категориям, не стоимость билетов.
+                  Переходы оценочные. Для навигации нажмите «Как добраться».{" "}
                   {a.rain ? "Захватите зонт. " : ""}Перед выходом уточните часы
                   работы.
                 </p>
@@ -769,8 +1091,14 @@ function App() {
                         </h3>
                         {issue && <strong>{issue}</strong>}
                         <p>
-                          {p.desc} · {money(p.price * a.people)}
+                          {p.desc || p.address || p.area} ·{" "}
+                          {p.price
+                            ? "Заложите ≈ " + money(p.price * a.people)
+                            : "Без плановых трат"}
+                          <br />
+                          {p.hours || "Часы не указаны"}
                         </p>
+                        {links(p)}
                         <div className="row">
                           <a
                             target="_blank"
@@ -778,9 +1106,7 @@ function App() {
                             href={
                               "https://yandex.ru/maps/?rtext=" +
                               [
-                                i
-                                  ? places[ids[i - 1]].point
-                                  : stations[a.start],
+                                i ? byId[ids[i - 1]].point : stations[a.start],
                                 p.point,
                               ].join("~") +
                               "&rtt=" +
@@ -822,8 +1148,54 @@ function App() {
         )}
         {tab === 3 && (
           <>
-            <h2>Ближайшие события</h2>
+            <h2>Уголок Шуши</h2>
+            <section className="den">
+              {cat}
+              <div>
+                <h3>Выбери мне шарфик</h3>
+                <div className="row">
+                  {Object.keys(scarves).map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={scarf === k}
+                      onClick={() => {
+                        dress(k);
+                        store("scarf", k);
+                      }}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
+                <p>
+                  Посещено мест: {visited.size} · Районов:{" "}
+                  {
+                    new Set(
+                      [...visited].map((i) => byId[i].area).filter(Boolean),
+                    ).size
+                  }
+                </p>
+                <button className="main" onClick={() => edit("")}>
+                  Подобрать маршрут
+                </button>
+              </div>
+            </section>
+            <h2>Секрет дня</h2>
+            {secretOpen ? (
+              cards([secret])
+            ) : (
+              <button className="gift" onClick={() => reveal(true)}>
+                Ш-ш-ш… Открыть моё место на сегодня <ArrowUpRight />
+              </button>
+            )}
+            <h2>Афиша Москвы</h2>
             {agenda()}
+            {visited.size > 0 && (
+              <>
+                <h2>Дневник прогулок</h2>
+                {cards([...visited].map((i) => byId[i]))}
+              </>
+            )}
           </>
         )}
         {tab === 4 && (
@@ -852,7 +1224,7 @@ function App() {
             )}
             <h2>Любимые места</h2>
             {likes.length ? (
-              cards(places.filter((x) => likes.includes(x.id)))
+              cards(likes.map((id) => byId[id]))
             ) : (
               <button onClick={() => browse()}>Найти места</button>
             )}
@@ -861,8 +1233,24 @@ function App() {
           </>
         )}
         <footer>
-          Гуляй Москва · Демонстрационные данные: расписания, цены, рейтинги и
-          время в пути приблизительные. Фото — иллюстрации.
+          Гуляй Москва · Шуша ·{" "}
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            © OpenStreetMap contributors · ODbL
+          </a>{" "}
+          ·{" "}
+          <a href="/moscow.json" download>
+            Каталог {stamp}
+          </a>{" "}
+          ·{" "}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+            Погода: Open-Meteo
+          </a>
+          . Часы и доступность уточняйте у площадки. Обложки прогулок
+          иллюстративные.
         </footer>
       </main>
       {msg && (

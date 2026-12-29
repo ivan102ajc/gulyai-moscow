@@ -1,4 +1,5 @@
-import { places, stations, type Place } from "./data.ts";
+import OH from "opening_hours";
+import { places, byId, types, stations, type Place } from "./data.ts";
 export const date = (n = 0) =>
   new Date(Date.now() + 10800000 + n * 86400000).toISOString().slice(0, 10);
 export const clock = (n: number) =>
@@ -16,18 +17,46 @@ export const duration = (n: number) =>
     .trim() || "0 мин";
 export const distance = (a: number[], b: number[]) =>
   Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 63) * 1.24;
-export const types = [...new Set(places.map((p) => p.type))];
+export { types };
+const schedules = new Map<string, OH | null>();
+export function available(
+  hours: string,
+  day: string,
+  minute: number,
+  length = 1,
+) {
+  if (!hours || /PH|SH|sunrise|sunset|dawn|dusk/.test(hours)) return null;
+  if (hours === "24/7") return true;
+  try {
+    if (!schedules.has(hours)) schedules.set(hours, new OH(hours));
+    const oh = schedules.get(hours);
+    if (!oh) return null;
+    const start = new Date(day + "T00:00:00");
+    start.setMinutes(minute);
+    if (oh.getUnknown(start)) return null;
+    if (!oh.getState(start)) return false;
+    const end = new Date(start.getTime() + length * 60000);
+    const change = oh.getNextChange(start, end);
+    return !change || change >= end;
+  } catch {
+    schedules.set(hours, null);
+    return null;
+  }
+}
+
 export function parse(text: string) {
   const q = text.toLowerCase(),
     now = new Date(Date.now() + 10800000),
     hour = now.getUTCHours() + 1,
     day = now.getUTCDay();
   const start =
-    Object.keys(stations).find((k) =>
-      q.includes(
-        k.endsWith("ая") ? k.toLowerCase().slice(0, -2) : k.toLowerCase(),
-      ),
-    ) ||
+    Object.keys(stations)
+      .sort((a, b) => b.length - a.length)
+      .find((k) =>
+        q.includes(
+          k.endsWith("ая") ? k.toLowerCase().slice(0, -2) : k.toLowerCase(),
+        ),
+      ) ||
     (/арбат/.test(q)
       ? "Арбатская"
       : /патриарш/.test(q)
@@ -113,57 +142,63 @@ export function parse(text: string) {
 }
 export type Pref = ReturnType<typeof parse>;
 export type Trip = { a: Pref; ids: number[] };
+export function nextStop(
+  a: Pref,
+  p: Place,
+  prev: number[],
+  end: number,
+  cost: number,
+) {
+  const d = distance(prev, p.point),
+    travel = Math.ceil(
+      a.mode === "Пешком" ? d * 13 : a.mode === "Авто" ? d * 3 + 6 : d * 4 + 8,
+    ),
+    arrival = end + travel;
+  const begin = arrival;
+  const status = available(p.hours, a.date, begin, p.min);
+  end = begin + p.min;
+
+  cost += p.price * a.people;
+  const issue =
+    status === false
+      ? "Закрыто или закроется во время визита"
+      : a.format === "С детьми" && p.age
+        ? "Проверьте возраст"
+        : cost > a.budget
+          ? "Выше бюджета"
+          : end - minutes(a.time) > a.hours * 60
+            ? "Не хватает времени"
+            : "";
+  return { p, d, status, travel, begin, end, wait: begin - arrival, issue };
+}
 export function plan(a: Pref, ids: number[]) {
   let prev = stations[a.start],
     end = minutes(a.time),
     km = 0,
     cost = 0;
   const rows = ids.map((id) => {
-    const p = places[id],
-      d = distance(prev, p.point),
-      travel = Math.ceil(
-        a.mode === "Пешком"
-          ? d * 13
-          : a.mode === "Авто"
-            ? d * 3 + 6
-            : d * 4 + 8,
-      ),
-      arrival = end + travel;
-    const begin =
-      p.slots?.map((h) => h * 60).find((t) => t >= arrival) ??
-      Math.max(arrival, p.open * 60);
-    end = begin + p.min;
+    const p = byId[id];
+    const row = nextStop(a, p, prev, end, cost);
     prev = p.point;
-    km += d;
+    end = row.end;
+    km += row.d;
     cost += p.price * a.people;
-    const issue =
-      p.slots && !p.slots.includes(begin / 60)
-        ? "Нет сеанса"
-        : end > p.close * 60
-          ? "Уже закрыто"
-          : a.format === "С детьми" && p.age
-            ? "Проверьте возраст"
-            : cost > a.budget
-              ? "Выше бюджета"
-              : end - minutes(a.time) > a.hours * 60
-                ? "Не хватает времени"
-                : "";
-    return { p, travel, begin, end, wait: begin - arrival, issue };
+    return row;
   });
   return { rows, km, cost, total: end - minutes(a.time) };
 }
 export function score(p: Place, a: Pref, ids: number[]) {
   const d = distance(
-    ids.length ? places[ids.at(-1)!].point : stations[a.start],
+    ids.length ? byId[ids.at(-1)!].point : stations[a.start],
     p.point,
   );
   return (
     d * 4 +
     (a.rain && p.outside ? 6 : 0) +
-    (a.interests.includes(p.type) && !ids.some((i) => places[i].type === p.type)
+    (a.interests.includes(p.type) && !ids.some((i) => byId[i].type === p.type)
       ? -9
       : 0) +
-    (ids.some((i) => places[i].type === p.type) ? 3 : 0) +
+    (ids.some((i) => byId[i].type === p.type) ? 3 : 0) +
     (["Свидание", "С друзьями", "С детьми", "Тихо", "Активно"].some(
       (v, i) =>
         [a.format, a.mood].includes(v) &&
@@ -182,32 +217,24 @@ export function score(p: Place, a: Pref, ids: number[]) {
   );
 }
 export function suggest(a: Pref, pool: Place[] = places) {
+  pool = pool.slice(0, 120);
   const ids: number[] = [];
   while (ids.length < 6) {
     const options = pool
       .filter((p) => !ids.includes(p.id))
       .map((p) => {
         const row = plan(a, [...ids, p.id]).rows.at(-1)!;
-        return { p, row, weight: score(p, a, ids) + row.wait / 9 };
+        return {
+          p,
+          row,
+          weight:
+            score(p, a, ids) + (row.status === null && !p.outside ? 4 : 0),
+        };
       })
       .filter((x) => !x.row.issue)
       .sort((a, b) => a.weight - b.weight);
     if (!options.length) break;
     const best = options[0];
-    const filler =
-      best.row.wait >= 30 && ids.length < 5
-        ? options.slice(1).find(({ p, row }) => {
-            if (row.wait || row.end > best.row.begin || p.type === best.p.type)
-              return false;
-            const after = plan(a, [...ids, p.id, best.p.id]).rows.at(-1)!;
-            return (
-              !after.issue &&
-              after.begin === best.row.begin &&
-              after.wait < best.row.wait
-            );
-          })
-        : undefined;
-    if (filler) ids.push(filler.p.id);
     ids.push(best.p.id);
   }
   return ids;
@@ -221,8 +248,8 @@ export function decode(s: string): Trip | null {
     if (
       !Array.isArray(ids) ||
       !ids.length ||
-      ids.length > places.length ||
-      !ids.every((i) => Number.isInteger(i) && places[i]) ||
+      ids.length > 64 ||
+      !ids.every((i) => Number.isInteger(i) && byId[i]) ||
       new Set(ids).size !== ids.length ||
       typeof a.start !== "string" ||
       !Object.hasOwn(stations, a.start) ||

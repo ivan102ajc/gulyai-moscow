@@ -52,9 +52,12 @@ export function Planner({
       }}
     >
       <h2>Планы на прогулку</h2>
-      <p>Проверьте параметры. Время московское, бюджет на всю компанию.</p>
+      <p>
+        Проверьте параметры. Время московское. Бюджет на всех: расходы оцениваем
+        по категории, цены площадок могут отличаться.
+      </p>
       <div className="fields">
-        {pick("start", "Начало у метро", Object.keys(stations))}
+        {pick("start", "Начало у метро", Object.keys(stations).sort())}
         {(["date", "time", "hours", "budget", "people"] as const).map(
           (k, i) => (
             <label key={k}>

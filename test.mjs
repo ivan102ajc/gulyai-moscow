@@ -13,7 +13,7 @@ assert(r.rows.length >= 3 && !r.cost && r.total <= 300);
 assert.equal(
   plan({ ...a, time: "18:00", start: "Арбатская", budget: 5000 }, [10]).rows[0]
     .begin,
-  1140,
+  1090,
 );
 console.log("planner ok");
 for (const p of places) assert(p.point[1] > 37.55 && p.point[1] < 37.7, p.name);
@@ -31,10 +31,10 @@ test("компания не часы", () => {
   assert.equal(parse("в 12:00 до 18:00").hours, 6);
   assert.deepEqual(parse("метро Театральная").interests, []);
 });
-test("вместо ожидания кино — кафе", () => {
+test("кино и кафе без вымышленных сеансов", () => {
   let x = parse("Кино и кафе на Арбате завтра в 12:00");
   let rows = plan(x, suggest(x)).rows;
-  assert.equal(rows[0].p.type, "Кафе");
+  assert(rows.some((y) => y.p.type === "Кафе"));
   assert(rows.some((y) => y.p.type === "Кино"));
   assert(rows.every((y) => y.wait < 60));
 });

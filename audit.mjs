@@ -49,7 +49,7 @@ for (const [engine, width, height] of [
     const values = await p
       .locator(".panel input")
       .evaluateAll((xs) => xs.map((x) => x.value));
-    await tap("Афиша");
+    await tap("Шуша");
     await shot("events");
     const past = await p.getByText("Начать с события", { exact: true }).count();
     await tap("Места");
@@ -60,7 +60,7 @@ for (const [engine, width, height] of [
     console.log(width, values, past, auto, errors);
     assert.deepEqual(values.slice(1, 5), ["09:30", "2", "3000", "4"]);
     assert.equal(past + auto, 0);
-    await search.fill("ГУМ");
+    await search.fill("Манежная площадь");
     await p.getByText(/Автоподбор/).tap();
     await p.waitForSelector(".stop");
     assert.equal(await p.locator(".stop").count(), 1);
