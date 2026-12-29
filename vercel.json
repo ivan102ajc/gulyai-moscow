@@ -1,0 +1,1 @@
+{"buildCommand":"npm run lint && npm run build && node test.mjs && node quality.mjs && node navigation.test.mjs && npm install --no-save --ignore-scripts @sparticuz/chromium@138.0.2 && node cloud-check.mjs"}

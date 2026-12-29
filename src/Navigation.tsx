@@ -1,3 +1,4 @@
+import {Voice} from "./Voice";
 import { useEffect, useState, useRef, useMemo, lazy, Suspense } from "react";
 import {
   Navigation,
@@ -125,6 +126,8 @@ export default function Navigator({
   const along = progress?.along || 0;
   const turn = current?.turns.find((t) => t.at > along + 4);
   const near = fix && target && meters(fix, target.point) < 35;
+  const remaining=turn?Math.max(1,Math.round(turn.at-along)):0;
+  const voice=error||busy||!fix?null:near?['near','Вы рядом с точкой. Проверьте вход.']:!progress||progress.off>38?['off','Сверьтесь с картой. Вы вне линии пути.']:turn?[`${detour?'new':'base'}:${turn.at}:${remaining<=15?'now':remaining<=50?'soon':'ahead'}`,`Через ${remaining} метров. ${turn.text}`]:['end','Уточните вход на месте'];
   const shown = useMemo(
     () => roads?.map((r, i) => (i === step && detour ? detour : r)),
     [roads, step, detour],
@@ -209,6 +212,7 @@ export default function Navigator({
             участка
           </b>
         )}
+        {active&&<Voice cue={voice?.[0]||""} message={voice?.[1]||""}/>}
         {!active && error && <p role="alert">{error}</p>}
         {foot && roads && roads.some((x) => !x) && (
           <p>
