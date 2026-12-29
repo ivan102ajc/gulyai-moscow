@@ -1,68 +1,764 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, Bookmark, CalendarDays, Check, ChevronDown, Clock3, Compass, Heart, MapPin, Menu, Navigation, Plus, Search, Share2, Sparkles, Star, WalletCards, X, Route } from 'lucide-react'
-import './App.css'
-
-type Category = 'Все' | 'Парки' | 'Музеи' | 'Кафе' | 'Смотровые' | 'Театры' | 'Кино' | 'Необычные'
-type Place = { id: number; name: string; category: Exclude<Category, 'Все'>; district: string; metro: string; rating: number; price: string; priceValue: number; distance: string; duration: string; image: string; description: string; tags: string[]; hours: string; coordinates: [number, number] }
-type Planner = { start: string; date: string; time: string; duration: string; budget: string; people: string; format: string; interests: string[]; transport: string }
-
-const places: Place[] = [
-  { id: 1, name: 'Патриаршие пруды', category: 'Парки', district: 'Пресненский', metro: 'Маяковская', rating: 4.9, price: 'Бесплатно', priceValue: 0, distance: '1,2 км', duration: '45 мин', image: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=900&q=80', description: 'Тихий маршрут по бульварам, воде и особенной московской архитектуре.', tags: ['прогулка', 'свидание'], hours: 'Круглосуточно', coordinates: [48, 34] },
-  { id: 2, name: 'Музей русского импрессионизма', category: 'Музеи', district: 'Тверской', metro: 'Белорусская', rating: 4.8, price: '900 ₽', priceValue: 900, distance: '2,4 км', duration: '1 ч 30 мин', image: 'https://images.unsplash.com/photo-1561214115-f2f134cc4912?auto=format&fit=crop&w=900&q=80', description: 'Светлое пространство с выставками русской живописи XX века.', tags: ['искусство', 'в помещении'], hours: '11:00–21:00', coordinates: [59, 24] },
-  { id: 3, name: 'Кофемания на Большой Никитской', category: 'Кафе', district: 'Арбат', metro: 'Арбатская', rating: 4.7, price: '1 500 ₽', priceValue: 1500, distance: '700 м', duration: '1 ч', image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=80', description: 'Уютное кафе для неспешного разговора и позднего завтрака.', tags: ['кофе', 'свидание'], hours: '08:00–23:00', coordinates: [41, 46] },
-  { id: 4, name: 'Смотровая площадка Москва-Сити', category: 'Смотровые', district: 'Пресненский', metro: 'Деловой центр', rating: 4.6, price: '1 200 ₽', priceValue: 1200, distance: '3,1 км', duration: '1 ч', image: 'https://images.unsplash.com/photo-1523731407965-2430cd12f5e4?auto=format&fit=crop&w=900&q=80', description: 'Панорама города с высоты и лучший свет для фотографий.', tags: ['вид', 'вечер'], hours: '10:00–22:00', coordinates: [73, 21] },
-  { id: 5, name: 'ГЭС-2 Дом культуры', category: 'Необычные', district: 'Замоскворечье', metro: 'Кропоткинская', rating: 4.8, price: 'Бесплатно', priceValue: 0, distance: '1,8 км', duration: '1 ч 20 мин', image: 'https://images.unsplash.com/photo-1564399579883-451a5d44ec08?auto=format&fit=crop&w=900&q=80', description: 'Современное культурное пространство в бывшей электростанции.', tags: ['дизайн', 'бесплатно'], hours: '11:00–22:00', coordinates: [34, 58] },
-  { id: 6, name: 'Кинотеатр «Художественный»', category: 'Кино', district: 'Арбат', metro: 'Арбатская', rating: 4.7, price: '1 000 ₽', priceValue: 1000, distance: '900 м', duration: '2 ч 15 мин', image: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=900&q=80', description: 'Исторический кинотеатр с авторским кино и красивым интерьером.', tags: ['кино', 'вечер'], hours: '09:00–01:00', coordinates: [28, 72] },
-  { id: 7, name: 'Сад «Эрмитаж»', category: 'Парки', district: 'Тверской', metro: 'Чеховская', rating: 4.8, price: 'Бесплатно', priceValue: 0, distance: '1,5 км', duration: '50 мин', image: 'https://images.unsplash.com/photo-1473445361085-b9a07f55608b?auto=format&fit=crop&w=900&q=80', description: 'Зелёный остров с театрами, лужайками и вечерними огнями.', tags: ['зелень', 'семьёй'], hours: '07:00–23:00', coordinates: [53, 65] },
-  { id: 8, name: 'Третьяковская галерея', category: 'Музеи', district: 'Якиманка', metro: 'Третьяковская', rating: 4.9, price: '800 ₽', priceValue: 800, distance: '2,7 км', duration: '2 ч', image: 'https://images.unsplash.com/photo-1561214115-f2f134cc4912?auto=format&fit=crop&w=900&q=80', description: 'Главная коллекция русского искусства — от икон до авангарда.', tags: ['искусство', 'классика'], hours: '10:00–21:00', coordinates: [40, 78] },
-  { id: 9, name: 'Бар «Квартира 44»', category: 'Кафе', district: 'Тверской', metro: 'Тверская', rating: 4.6, price: '2 000 ₽', priceValue: 2000, distance: '1,1 км', duration: '1 ч 30 мин', image: 'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=900&q=80', description: 'Камерный бар с живой музыкой и атмосферой старой квартиры.', tags: ['музыка', 'вечер'], hours: '12:00–02:00', coordinates: [62, 44] },
-  { id: 10, name: 'Парк Горького', category: 'Парки', district: 'Хамовники', metro: 'Октябрьская', rating: 4.9, price: 'Бесплатно', priceValue: 0, distance: '4,2 км', duration: '1 ч 30 мин', image: 'https://images.unsplash.com/photo-1511497584788-876760111969?auto=format&fit=crop&w=900&q=80', description: 'Просторная прогулка вдоль Москвы-реки, сада и набережной.', tags: ['набережная', 'активно'], hours: 'Круглосуточно', coordinates: [68, 84] },
-  { id: 11, name: 'Театр наций', category: 'Театры', district: 'Тверской', metro: 'Охотный Ряд', rating: 4.8, price: '2 500 ₽', priceValue: 2500, distance: '1,3 км', duration: '2 ч 30 мин', image: 'https://images.unsplash.com/photo-1503095396549-807759245b35?auto=format&fit=crop&w=900&q=80', description: 'Большие постановки в историческом здании на Петровском переулке.', tags: ['театр', 'вечер'], hours: '10:00–22:00', coordinates: [57, 53] },
-  { id: 12, name: 'ВДНХ и павильон «Космос»', category: 'Необычные', district: 'Останкинский', metro: 'ВДНХ', rating: 4.8, price: '1 000 ₽', priceValue: 1000, distance: '8,6 км', duration: '2 ч', image: 'https://images.unsplash.com/photo-1539650116574-75c0c6d73f6e?auto=format&fit=crop&w=900&q=80', description: 'Монументальная прогулка с павильонами, фонтанами и космосом.', tags: ['семьёй', 'архитектура'], hours: '10:00–22:00', coordinates: [83, 40] },
-]
-const categories: Category[] = ['Все', 'Парки', 'Музеи', 'Кафе', 'Смотровые', 'Театры', 'Кино', 'Необычные']
-const quickQueries = ['Свидание до 5 000 ₽', 'Центр на 5 часов', 'С детьми в выходные', 'Бесплатно сегодня']
-const defaultPlanner: Planner = { start: 'Арбатская', date: '2026-12-30', time: '16:00', duration: '5 часов', budget: '5 000 ₽', people: '2', format: 'Свидание', interests: ['искусство', 'кофе'], transport: 'Пешком' }
-
+import { useState, lazy, Suspense, useEffect } from "react";
+import {
+  Route,
+  Heart,
+  Compass,
+  MapPin,
+  CalendarDays,
+  ArrowUpRight,
+  ArrowRight,
+  Search,
+  SlidersHorizontal,
+  Share2,
+  Shuffle,
+  ChevronUp,
+  X,
+  Footprints,
+  Bookmark,
+  Clock3,
+} from "lucide-react";
+import { places, stations, type Place } from "./data";
+import {
+  date,
+  parse,
+  decode,
+  plan,
+  suggest,
+  clock,
+  duration,
+  distance,
+  money,
+  types,
+  score,
+  type Trip,
+} from "./planner";
+import { Planner, Choice } from "./Preferences";
+import "./App.css";
+const CityMap = lazy(() => import("./Map"));
+const stories = [
+  [
+    "Огни у реки",
+    "От Красной площади до Парящего моста",
+    1,
+    [0, 1, 2, 3],
+    "Охотный Ряд",
+    "18:00",
+  ],
+  [
+    "Кофе и старый Арбат",
+    "Кофе на Никитской и прогулка до театра",
+    6,
+    [12, 11, 9, 10],
+    "Арбатская",
+    "16:00",
+  ],
+  [
+    "Искусство на острове",
+    "Из Третьяковки по мостам в ГЭС-2",
+    5,
+    [24, 25, 26, 27],
+    "Третьяковская",
+    "12:00",
+  ],
+  [
+    "Космос рядом",
+    "От ракеты до павильонов ВДНХ",
+    3,
+    [19, 14, 15, 16, 17],
+    "ВДНХ",
+    "11:00",
+  ],
+] as const;
+const events = [
+  [8, "Кино под вечер", 17],
+  [30, "Музыка у реки", 19],
+  [10, "Театральный вечер", 19],
+  [31, "Клубный концерт", 20],
+] as const;
+const nav = ["Главная", "Места", "Маршрут", "Афиша", "Избранное"],
+  icons = [Compass, MapPin, Route, CalendarDays, Heart];
+const shared = decode(location.hash.slice(1));
+const blank = { a: parse(""), ids: [] as number[] };
+function read<T>(key: string, fallback: T): T {
+  try {
+    const val = JSON.parse(localStorage.getItem("walk:" + key) || "null");
+    return Array.isArray(val) ? (val as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 function App() {
-  const [activeTab, setActiveTab] = useState('Главная')
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<Category>('Все')
-  const [selectedIds, setSelectedIds] = useState<number[]>([1, 2, 3, 6])
-  const [favorites, setFavorites] = useState<number[]>([])
-  const [savedRoutes, setSavedRoutes] = useState<string[]>([])
-  const [planner, setPlanner] = useState<Planner>(defaultPlanner)
-  const [notice, setNotice] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
-  const filteredPlaces = useMemo(() => places.filter((place) => { const haystack = `${place.name} ${place.category} ${place.district} ${place.metro} ${place.tags.join(' ')}`.toLowerCase(); return (category === 'Все' || place.category === category) && (!query || haystack.includes(query.toLowerCase())) }), [category, query])
-  const routePlaces = selectedIds.map((id) => places.find((place) => place.id === id)).filter(Boolean) as Place[]
-  const totalCost = routePlaces.reduce((sum, place) => sum + place.priceValue, 0)
-  const toast = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 2600) }
-  const toggleSelect = (id: number) => setSelectedIds((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])
-  const toggleFavorite = (id: number) => setFavorites((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])
-  const buildRoute = () => { setSelectedIds([1, 2, 3, 6]); setActiveTab('Маршрут'); toast('Маршрут собран по вашим параметрам') }
-  const saveRoute = () => { setSavedRoutes((routes) => routes.includes('Центр Москвы · 5 часов') ? routes : [...routes, 'Центр Москвы · 5 часов']); toast('Маршрут сохранён в избранное') }
-  const share = async () => { try { await navigator.clipboard?.writeText(window.location.href); toast('Ссылка скопирована') } catch { toast('Маршрут готов к отправке') } }
-  return <div className="app-shell">
-    {notice && <div className="toast"><Check size={17} />{notice}</div>}
-    <header className="topbar"><div className="brand" onClick={() => setActiveTab('Главная')}><span className="brand-mark"><Compass size={21} /></span><span>Гуляй <em>Москва</em></span></div><nav className="desktop-nav">{['Главная', 'Места', 'Маршруты', 'События'].map((tab) => <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav><div className="top-actions"><button className="saved-button" onClick={() => setActiveTab('Избранное')}><Heart size={18} /><span>Избранное</span>{favorites.length > 0 && <b>{favorites.length}</b>}</button><button className="avatar">А</button><button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button></div></header>
-    {menuOpen && <div className="mobile-nav">{['Главная', 'Места', 'Маршруты', 'События', 'Избранное'].map((tab) => <button key={tab} onClick={() => { setActiveTab(tab); setMenuOpen(false) }}>{tab}</button>)}</div>}
-    {activeTab === 'Главная' && <Home query={query} setQuery={setQuery} category={category} setCategory={setCategory} planner={planner} setPlanner={setPlanner} selectedIds={selectedIds} favorites={favorites} onSelect={toggleSelect} onFavorite={toggleFavorite} onBuild={buildRoute} onOpenPlaces={() => setActiveTab('Места')} onOpenRoute={() => setActiveTab('Маршрут')} />}
-    {activeTab === 'Места' && <Catalog query={query} setQuery={setQuery} category={category} setCategory={setCategory} filteredPlaces={filteredPlaces} selectedIds={selectedIds} favorites={favorites} onSelect={toggleSelect} onFavorite={toggleFavorite} />}
-    {activeTab === 'Маршрут' && <RoutePage routePlaces={routePlaces} totalCost={totalCost} onSave={saveRoute} onShare={share} onRemove={toggleSelect} />}
-    {activeTab === 'Избранное' && <Favorites favorites={favorites} savedRoutes={savedRoutes} onFavorite={toggleFavorite} onOpenRoute={() => setActiveTab('Маршрут')} />}
-    {activeTab === 'События' && <Events onAdd={(id) => { toggleSelect(id); toast('Событие добавлено в маршрут') }} />}
-    <footer><div className="brand"><span className="brand-mark"><Compass size={18} /></span><span>Гуляй <em>Москва</em></span></div><span>Демонстрационный MVP · Данные для прототипа</span><span>© 2026</span></footer>
-  </div>
+  const [tab, page] = useState(shared ? 2 : 0),
+    [q, query] = useState(""),
+    [trip, change] = useState<Trip>(
+      shared || read<Trip[]>("draft", [])[0] || blank,
+    ),
+    [draft, set] = useState(trip.a),
+    [likes, like] = useState(read<number[]>("likes", [])),
+    [saved, save] = useState(read<Trip[]>("saved", [])),
+    [history, record] = useState(read<Trip[]>("history", [])),
+    [msg, say] = useState(""),
+    [filter, F] = useState<Record<string, string>>({}),
+    [working, work] = useState(false),
+    [link, showLink] = useState(""),
+    [story, S] = useState(-1);
+  const [progress, mark] = useState(read<[string, number][]>("progress", [])),
+    [adjust, setAdjust] = useState(false);
+  const key = JSON.stringify(trip),
+    step = progress.find((x) => x[0] === key)?.[1] || 0;
+  function advance(i: number) {
+    const next: [string, number][] = [
+      [key, i],
+      ...progress.filter((x) => x[0] !== key).slice(0, 39),
+    ];
+    mark(next);
+    store("progress", next);
+  }
+  const { a, ids } = trip,
+    r = plan(a, ids),
+    auto = suggest(a),
+    same = (t: Trip) => JSON.stringify(t) === JSON.stringify(trip),
+    kept = saved.some(same);
+  useEffect(() => {
+    const id = setTimeout(() => say(""), 3200);
+    return () => clearTimeout(id);
+  }, [msg]);
+  useEffect(() => {
+    const reload = () => location.reload();
+    window.addEventListener("hashchange", reload);
+    return () => window.removeEventListener("hashchange", reload);
+  }, []);
+  function store(key: string, x: unknown) {
+    try {
+      localStorage.setItem("walk:" + key, JSON.stringify(x));
+    } catch {
+      say("Не удалось записать в браузер. Скопируйте ссылку.");
+    }
+  }
+  function go(n: number, t = trip) {
+    if (location.hash) window.history.replaceState(null, "", location.pathname);
+    page(n);
+    showLink("");
+    window.scrollTo(0, 0);
+    if (n === 2 && t.ids.length) {
+      const h = [
+        t,
+        ...history.filter((x) => JSON.stringify(x) !== JSON.stringify(t)),
+      ].slice(0, 12);
+      record(h);
+      store("history", h);
+    }
+  }
+  function update(t: Trip, n?: number) {
+    change(t);
+    store("draft", [t]);
+    showLink("");
+    if (n !== undefined) go(n, t);
+  }
+  function edit(x: string) {
+    setAdjust(false);
+    query(x);
+    set(parse(x));
+    go(5);
+  }
+  function browse(cat = "") {
+    F({ type: cat });
+    go(1);
+  }
+  function toggle(p: Place) {
+    const has = ids.includes(p.id);
+    update({ a, ids: has ? ids.filter((i) => i !== p.id) : [...ids, p.id] });
+    say(has ? "Точка убрана" : p.name + " · добавлено");
+  }
+  function open(i: number) {
+    const [, , , points, start, time] = stories[i];
+    S(i);
+    update(
+      { ids: [...points], a: { ...parse("завтра"), start, time, hours: 7 } },
+      2,
+    );
+  }
+  const dist = (p: Place) => distance(stations[a.start], p.point);
+  const list = places
+    .filter(
+      (p) =>
+        (!filter.type || filter.type === p.type) &&
+        (!filter.area || filter.area === p.area) &&
+        (!filter.price || p.price <= +filter.price) &&
+        (!filter.rating || +p.rating >= +filter.rating) &&
+        (!filter.km || dist(p) <= +filter.km) &&
+        (!filter.age || p.age <= +filter.age) &&
+        (!filter.where || filter.where === (p.outside ? "Улица" : "Внутри")) &&
+        (!filter.open || (p.open <= +filter.open && p.close > +filter.open)) &&
+        (!filter.kind ||
+          {
+            Семья: !p.age,
+            Свидание: ["Кафе", "Виды", "Парк", "Ресторан"].includes(p.type),
+            Друзья: ["Кино", "Бар", "Клуб", "Концерт"].includes(p.type),
+          }[filter.kind]) &&
+        [p.name, p.metro, p.area, p.type, p.address]
+          .join(" ")
+          .toLowerCase()
+          .includes((filter.text || "").trim().toLowerCase()) &&
+        (!filter.fit || !plan(a, [p.id]).rows[0].issue),
+    )
+    .sort((x, y) => score(x, a, []) - score(y, a, []));
+  function cards(arr: Place[]) {
+    return (
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {arr.map((p) => {
+          const liked = likes.includes(p.id);
+          return (
+            <article key={p.id}>
+              <div className="photo">
+                <img alt="" loading="lazy" src={"/photos/" + p.img + ".webp"} />
+                <button
+                  aria-label={"Избранное: " + p.name}
+                  aria-pressed={liked}
+                  onClick={() => {
+                    const l = liked
+                      ? likes.filter((i) => i !== p.id)
+                      : [...likes, p.id];
+                    like(l);
+                    store("likes", l);
+                  }}
+                >
+                  <Heart fill={liked ? "currentColor" : "none"} />
+                </button>
+              </div>
+              <div className="body">
+                <small>
+                  {p.type} · {p.age}+ · {p.outside ? "Улица" : "Внутри"} · ★{" "}
+                  {p.rating}
+                </small>
+                <h3>{p.name}</h3>
+                <p>{p.desc}</p>
+                <p>
+                  {p.address} · м. {p.metro}
+                  <br />
+                  {dist(p).toFixed(1)} км от старта · {p.open}:00–{p.close}:00{" "}
+                  {p.slots && " · Сеансы: " + p.slots.join(":00, ") + ":00"}
+                </p>
+                <b>
+                  {money(p.price)} · {duration(p.min)}
+                </b>
+                <button
+                  aria-pressed={ids.includes(p.id)}
+                  onClick={() => toggle(p)}
+                >
+                  {ids.includes(p.id)
+                    ? "Убрать из маршрута"
+                    : "Добавить в маршрут"}
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    );
+  }
+  function resumes(items: Trip[], remove = false) {
+    return items.length ? (
+      items.map((t, i) => (
+        <div className="entry" key={i}>
+          <button className="resume" onClick={() => update(t, 2)}>
+            <span>
+              {t.ids.map((id) => places[id].name).join(" → ")}
+              <small>
+                {t.a.date} · {t.a.time} · {duration(plan(t.a, t.ids).total)}
+              </small>
+            </span>
+            <ArrowUpRight />
+          </button>
+          {remove && (
+            <button
+              aria-label="Удалить маршрут"
+              onClick={() => {
+                const s = saved.filter((_, k) => k !== i);
+                save(s);
+                store("saved", s);
+              }}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      ))
+    ) : (
+      <p>Здесь пока пусто.</p>
+    );
+  }
+  function agenda() {
+    return (
+      <>
+        <p>
+          Демонстрационные данные · {date()} · билеты на тестовые события не
+          продаются.
+        </p>
+        {events.map(([id, title, h]) => {
+          const p = places[id];
+          return (
+            <div className="entry" key={id}>
+              <b>{h}:00</b>
+              <div className="grow">
+                <small>
+                  {p.type} · {p.age}+ · {money(p.price)}
+                </small>
+                <h3>{title}</h3>
+                {p.name}
+              </div>
+              <button
+                onClick={() => {
+                  const next = {
+                    ...a,
+                    date: date(),
+                    time: clock((h - 1) * 60),
+                    start: p.metro,
+                  };
+                  update(
+                    { a: next, ids: [id, ...ids.filter((i) => i !== id)] },
+                    2,
+                  );
+                }}
+              >
+                Начать с события <ArrowUpRight />
+              </button>
+            </div>
+          );
+        })}
+      </>
+    );
+  }
+  return (
+    <>
+      <header>
+        <div className="wrap flex items-center justify-between">
+          <button className="logo" onClick={() => go(0)}>
+            <Route />
+            гуляй<span>москва</span>
+          </button>
+          <nav>
+            {nav.map((v, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={v}
+                  aria-label={v}
+                  aria-pressed={tab === i}
+                  onClick={() => (i === 1 ? browse() : go(i))}
+                >
+                  <Icon />
+                  {v}
+                  {i === 2 && !!ids.length && <sup>{ids.length}</sup>}
+                </button>
+              );
+            })}
+          </nav>
+          <small>Демо</small>
+        </div>
+      </header>
+      <main className="wrap">
+        {tab === 0 && (
+          <>
+            <section className="cover">
+              <div className="kicker">
+                <Footprints /> Городские прогулки
+              </div>
+              <h1>
+                Куда пойти
+                <br />
+                <em>в Москве?</em>
+              </h1>
+              <form
+                className="search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  edit(q);
+                }}
+              >
+                <Search />
+                <input
+                  aria-label="Опишите прогулку"
+                  placeholder="Свидание в центре до 5 000 ₽"
+                  value={q}
+                  onChange={(e) => query(e.target.value)}
+                />
+                <button className="lime">
+                  Подобрать маршрут <ArrowRight />
+                </button>
+              </form>
+              <div className="row">
+                {[
+                  "С детьми на ВДНХ",
+                  "Бесплатно на 3 часа",
+                  "Кино и кафе на Арбате",
+                ].map((v) => (
+                  <button key={v} onClick={() => edit(v)}>
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </section>
+            {ids.length > 0 && <div className="mt-5">{resumes([trip])}</div>}
+            <div className="heading">
+              <h2>Готовые прогулки</h2>
+              <button
+                onClick={() =>
+                  open(
+                    (story +
+                      1 +
+                      Math.floor(
+                        Math.random() * (stories.length - (story < 0 ? 0 : 1)),
+                      )) %
+                      stories.length,
+                  )
+                }
+              >
+                <Shuffle />
+                Удиви меня
+              </button>
+            </div>
+            <div className="stories">
+              {stories.map(([title, desc, img, points, start, time], i) => (
+                <button className="story" key={title} onClick={() => open(i)}>
+                  <img alt="" src={"/photos/" + img + ".webp"} />
+                  <span>
+                    <Clock3 />
+                    {duration(
+                      plan({ ...a, start, time, mode: "Пешком" }, [...points])
+                        .total,
+                    )}
+                  </span>
+                  <ArrowUpRight />
+                  <div>
+                    <small>
+                      {start} · {points.length}{" "}
+                      {points.length === 5 ? "мест" : "места"}
+                    </small>
+                    <h3>{title}</h3>
+                    {desc}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <h2>Места по интересам</h2>
+            <div className="row">
+              {types.map((x) => (
+                <button key={x} onClick={() => browse(x)}>
+                  {x}
+                </button>
+              ))}
+            </div>
+            <h2>Сегодня в городе</h2>
+            {agenda()}
+          </>
+        )}
+        {tab === 5 && (
+          <>
+            {q && <p>Запрос: «{q}» · разбор по ключевым словам</p>}
+            <Planner
+              adjusting={adjust && !!ids.length}
+              a={draft}
+              set={set}
+              submit={() => {
+                work(true);
+                setTimeout(() => {
+                  F({ fit: "1" });
+                  update(
+                    { a: draft, ids: adjust ? ids : [] },
+                    adjust && ids.length ? 2 : 1,
+                  );
+                  work(false);
+                }, 220);
+              }}
+            />
+            {working && <p role="status">Сверяем время и расстояния…</p>}
+          </>
+        )}
+        {tab === 1 && (
+          <>
+            <h2>Места · {list.length}</h2>
+            <div className="row">
+              <button
+                onClick={() => {
+                  setAdjust(true);
+                  set(a);
+                  query("");
+                  go(5);
+                }}
+              >
+                <SlidersHorizontal />
+                {a.start} · {a.time} · {money(a.budget)}
+              </button>
+              {!!auto.length && !ids.length && (
+                <button
+                  className="main"
+                  onClick={() => update({ a, ids: auto }, 2)}
+                >
+                  Автоподбор · {auto.length}
+                </button>
+              )}
+            </div>
+            <div className="row my-4">
+              <input
+                placeholder="Название, район или метро"
+                value={filter.text || ""}
+                onChange={(e) => F({ ...filter, text: e.target.value })}
+              />
+              <button onClick={() => F({})}>Сбросить всё</button>
+            </div>
+            <details>
+              <summary>
+                Фильтры {filter.fit ? "· доступные к началу прогулки" : ""}
+              </summary>
+              <div className="fields">
+                {[
+                  ["type", "Категория", ...types],
+                  ["area", "Район", ...new Set(places.map((x) => x.area))],
+                  ["price", "До ₽ за человека", "0", "500", "1000", "2000"],
+                  ["rating", "Рейтинг от", "4.6", "4.8", "4.9"],
+                  ["age", "Возраст до", "0", "12"],
+                  ["km", "До старта, км", "1", "2", "5"],
+                  ["where", "Где", "Улица", "Внутри"],
+                  ["kind", "Формат", "Семья", "Свидание", "Друзья"],
+                  [
+                    "open",
+                    "Открыто в час",
+                    ...Array.from({ length: 24 }, (_, i) => String(i)),
+                  ],
+                ].map(([k, title, ...vals]) => (
+                  <Choice
+                    key={k}
+                    title={title}
+                    value={filter[k] || "Все"}
+                    list={["Все", ...vals]}
+                    set={(v) => F({ ...filter, [k]: v === "Все" ? "" : v })}
+                  />
+                ))}
+              </div>
+            </details>
+            {!list.length && (
+              <p>Нет подходящих мест. Расширьте бюджет или сбросьте фильтры.</p>
+            )}
+            {cards(list)}
+            {!!ids.length && (
+              <div className="tray">
+                <b>
+                  {ids.length} · {duration(r.total)} · {money(r.cost)}
+                </b>
+                <button className="lime" onClick={() => go(2)}>
+                  Открыть маршрут
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {tab === 2 && (
+          <>
+            <h2>Моя прогулка</h2>
+            <p>
+              {a.date} · {a.time} · м. {a.start} · {a.mode} · {a.people} чел.
+            </p>
+            <div className="row my-4">
+              <button
+                onClick={() => {
+                  setAdjust(true);
+                  set(a);
+                  query("");
+                  go(5);
+                }}
+              >
+                Изменить параметры
+              </button>
+              <button onClick={() => browse()}>Изменить маршрут</button>
+              {!!ids.length && (
+                <>
+                  <button
+                    className="main"
+                    onClick={() => {
+                      const s = kept
+                        ? saved.filter((t) => !same(t))
+                        : [trip, ...saved];
+                      save(s);
+                      store("saved", s);
+                      say(
+                        kept
+                          ? "Убрано из избранного"
+                          : "Сохранено в этом браузере",
+                      );
+                    }}
+                  >
+                    <Bookmark />
+                    {kept ? "Убрать из избранного" : "Сохранить"}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      const url =
+                        location.origin +
+                        "/#" +
+                        encodeURIComponent(JSON.stringify(trip));
+                      try {
+                        if (navigator.share) await navigator.share({ url });
+                        else {
+                          await navigator.clipboard.writeText(url);
+                          say("Ссылка скопирована");
+                        }
+                      } catch {
+                        showLink(url);
+                      }
+                    }}
+                  >
+                    <Share2 />
+                    Поделиться
+                  </button>
+                </>
+              )}
+            </div>
+            {link && (
+              <input readOnly value={link} onFocus={(e) => e.target.select()} />
+            )}
+            {!ids.length ? (
+              <button className="main" onClick={() => edit("")}>
+                Подобрать маршрут
+              </button>
+            ) : (
+              <>
+                <h3>
+                  {duration(r.total)} · ≈ {r.km.toFixed(1)} км · {money(r.cost)}{" "}
+                  на всех
+                </h3>
+                <p>
+                  Без стоимости дороги. Линии на карте условные.{" "}
+                  {a.rain ? "Захватите зонт. " : ""}Перед выходом уточните часы
+                  работы.
+                </p>
+                <div className="live">
+                  <div className="grow">
+                    <small>
+                      {step < ids.length
+                        ? `Следующая точка · ${step + 1} из ${ids.length}`
+                        : "Все точки пройдены"}
+                    </small>
+                    <h3>{r.rows[step]?.p.name || "Прогулка завершена!"}</h3>
+                    <progress max={ids.length} value={step} />
+                  </div>
+                  <div className="row">
+                    {step > 0 && (
+                      <button onClick={() => advance(step - 1)}>Назад</button>
+                    )}
+                    <button
+                      className="lime"
+                      onClick={() =>
+                        advance(step === ids.length ? 0 : step + 1)
+                      }
+                    >
+                      {step === ids.length ? "Пройти заново" : "Я на месте"}
+                    </button>
+                  </div>
+                </div>
+                <div className="layout">
+                  <div>
+                    {r.rows.map(({ p, travel, begin, end, wait, issue }, i) => (
+                      <div className="stop" key={p.id}>
+                        <small>
+                          В пути {travel} мин{" "}
+                          {wait > 0 && " · ожидание " + duration(wait)}
+                        </small>
+                        <b>
+                          {clock(begin)} – {clock(end)} · {duration(p.min)}
+                        </b>
+                        <h3>
+                          {i < step ? "✓ " : ""}
+                          {i + 1}. {p.name}
+                        </h3>
+                        {issue && <strong>{issue}</strong>}
+                        <p>
+                          {p.desc} · {money(p.price * a.people)}
+                        </p>
+                        <div className="row">
+                          <a
+                            target="_blank"
+                            rel="noreferrer"
+                            href={
+                              "https://yandex.ru/maps/?rtext=" +
+                              [
+                                i
+                                  ? places[ids[i - 1]].point
+                                  : stations[a.start],
+                                p.point,
+                              ].join("~") +
+                              "&rtt=" +
+                              (a.mode === "Авто"
+                                ? "auto"
+                                : a.mode === "Пешком"
+                                  ? "pd"
+                                  : "mt")
+                            }
+                          >
+                            Как добраться <ArrowUpRight />
+                          </a>
+                          {i > 0 && (
+                            <button
+                              aria-label="Выше"
+                              onClick={() => {
+                                const n = [...ids];
+                                n.splice(i - 1, 0, ...n.splice(i, 1));
+                                update({ a, ids: n });
+                              }}
+                            >
+                              <ChevronUp />
+                            </button>
+                          )}
+                          <button aria-label="Убрать" onClick={() => toggle(p)}>
+                            <X />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <Suspense fallback={<p>Загружаем карту…</p>}>
+                    <CityMap start={a.start} ids={ids} />
+                  </Suspense>
+                </div>
+              </>
+            )}
+          </>
+        )}
+        {tab === 3 && (
+          <>
+            <h2>Афиша на сегодня</h2>
+            {agenda()}
+          </>
+        )}
+        {tab === 4 && (
+          <>
+            <h2>Избранное</h2>
+            <p>
+              Хранится в этом браузере. Чтобы открыть маршрут на другом
+              устройстве, отправьте ссылку.
+            </p>
+            {resumes(saved, true)}
+            <h2>Любимые места</h2>
+            {likes.length ? (
+              cards(places.filter((x) => likes.includes(x.id)))
+            ) : (
+              <button onClick={() => browse()}>Найти места</button>
+            )}
+            <h2>История</h2>
+            {resumes(history)}
+          </>
+        )}
+        <footer>
+          Гуляй Москва · Демонстрационные данные: расписания, цены, рейтинги и
+          время в пути приблизительные. Фото — иллюстрации.
+        </footer>
+      </main>
+      {msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+    </>
+  );
 }
-
-function Home({ query, setQuery, category, setCategory, planner, setPlanner, selectedIds, favorites, onSelect, onFavorite, onBuild, onOpenPlaces, onOpenRoute }: { query: string; setQuery: (v: string) => void; category: Category; setCategory: (v: Category) => void; planner: Planner; setPlanner: (v: Planner) => void; selectedIds: number[]; favorites: number[]; onSelect: (id: number) => void; onFavorite: (id: number) => void; onBuild: () => void; onOpenPlaces: () => void; onOpenRoute: () => void }) {
-  return <><main className="hero-section"><div className="hero-copy"><div className="eyebrow"><Sparkles size={15} /> Москва, которую хочется прожить</div><h1>Куда пойти<br /><span>в Москве?</span></h1><p>Соберём прогулку под ваше настроение, компанию и бюджет — от первого кофе до вечернего кино.</p><div className="search-box"><Search size={20} /><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onOpenPlaces()} placeholder="Например: свидание в центре до 5 000 ₽" /><button onClick={onOpenPlaces}><ArrowRight size={19} /></button></div><div className="query-row">{quickQueries.map((item) => <button key={item} onClick={() => { setQuery(item); onOpenPlaces() }}>{item}</button>)}</div></div><div className="hero-art"><div className="sun"></div><div className="hero-card card-a"><MapPin size={16} /><span>Патриаршие пруды</span><strong>4.9 <Star size={12} fill="currentColor" /></strong></div><div className="hero-card card-b"><span>Сегодня, 18:30</span><strong>Идеальный вечер</strong><small>5 мест · 4,5 часа</small></div><div className="city-line"></div><div className="hero-caption">Маршруты с характером <span>↗</span></div></div></main><section className="planner-wrap"><div className="section-heading"><div><span className="section-kicker">Быстрый старт</span><h2>Соберите прогулку за минуту</h2></div><span className="step-count">01 <i>/</i> 03</span></div><div className="planner"><div className="planner-fields"><label><MapPin size={16} />Откуда начинаем?<select value={planner.start} onChange={(e) => setPlanner({ ...planner, start: e.target.value })}><option>Арбатская</option><option>ВДНХ</option><option>Маяковская</option><option>Охотный Ряд</option></select></label><label><CalendarDays size={16} />Когда?<input type="date" value={planner.date} onChange={(e) => setPlanner({ ...planner, date: e.target.value })} /></label><label><Clock3 size={16} />На сколько?<select value={planner.duration} onChange={(e) => setPlanner({ ...planner, duration: e.target.value })}><option>3 часа</option><option>5 часов</option><option>Весь день</option></select></label><label><WalletCards size={16} />Бюджет<select value={planner.budget} onChange={(e) => setPlanner({ ...planner, budget: e.target.value })}><option>До 2 000 ₽</option><option>5 000 ₽</option><option>Без ограничений</option></select></label></div><div className="planner-bottom"><div className="chips"><span>Формат:</span>{['Свидание', 'С друзьями', 'С детьми'].map((item) => <button key={item} className={planner.format === item ? 'chosen' : ''} onClick={() => setPlanner({ ...planner, format: item })}>{item}</button>)}</div><button className="primary-btn" onClick={onBuild}>Подобрать маршрут <ArrowRight size={18} /></button></div></div></section><section className="content-section"><div className="section-heading"><div><span className="section-kicker">Под настроение</span><h2>Популярное в городе</h2></div><button className="text-button" onClick={onOpenPlaces}>Смотреть всё <ArrowRight size={16} /></button></div><div className="category-row">{categories.map((item) => <button key={item} className={category === item ? 'category active' : 'category'} onClick={() => { setCategory(item); onOpenPlaces() }}>{item}</button>)}</div><div className="place-grid">{places.slice(0, 4).map((place) => <PlaceCard key={place.id} place={place} selected={selectedIds.includes(place.id)} favorite={favorites.includes(place.id)} onSelect={onSelect} onFavorite={onFavorite} />)}</div></section><section className="content-section route-highlight"><div className="section-heading"><div><span className="section-kicker">Готовый сценарий</span><h2>Маршрут для красивого вечера</h2></div><button className="text-button" onClick={onOpenRoute}>Открыть маршрут <ArrowRight size={16} /></button></div><div className="route-preview"><div className="route-story"><div className="route-meta"><span className="tag pink">Свидание</span><span>5 часов · 4 места</span></div><h3>От искусства к огням<br />ночной Москвы</h3><p>Патриаршие пруды, выставка, кофе и хорошее кино — без спешки и лишних переездов.</p><div className="route-author"><div className="mini-avatar">Г</div><span>Собрано командой «Гуляй Москвы»</span></div></div><div className="mini-map"><div className="map-water"></div><div className="map-road r1"></div><div className="map-road r2"></div><div className="route-path"></div>{[1, 2, 3, 4].map((n) => <div key={n} className={`map-pin p${n}`}>{n}</div>)}<span className="map-label l1">Патриаршие</span><span className="map-label l2">Арбат</span></div></div></section></>
-}
-
-function PlaceCard({ place, selected, favorite, onSelect, onFavorite }: { place: Place; selected: boolean; favorite: boolean; onSelect: (id: number) => void; onFavorite: (id: number) => void }) { return <article className="place-card"><div className="place-image" style={{ backgroundImage: `url(${place.image})` }}><span className="tag">{place.category}</span><button className={`heart-button ${favorite ? 'liked' : ''}`} onClick={() => onFavorite(place.id)}><Heart size={17} fill={favorite ? 'currentColor' : 'none'} /></button></div><div className="place-body"><div className="place-title"><h3>{place.name}</h3><span><Star size={14} fill="currentColor" /> {place.rating}</span></div><p>{place.description}</p><div className="place-info"><span><MapPin size={14} />{place.metro}</span><span><WalletCards size={14} />{place.price}</span><span><Clock3 size={14} />{place.duration}</span></div><button className={`add-button ${selected ? 'added' : ''}`} onClick={() => onSelect(place.id)}>{selected ? <><Check size={16} /> В маршруте</> : <><Plus size={16} /> Добавить в маршрут</>}</button></div></article> }
-function Catalog({ query, setQuery, category, setCategory, filteredPlaces, selectedIds, favorites, onSelect, onFavorite }: { query: string; setQuery: (v: string) => void; category: Category; setCategory: (v: Category) => void; filteredPlaces: Place[]; selectedIds: number[]; favorites: number[]; onSelect: (id: number) => void; onFavorite: (id: number) => void }) { return <main className="page-content"><div className="page-intro"><div><span className="section-kicker">Исследуйте город</span><h1>Места для прогулки</h1><p>Выберите точки, а мы соберём их в логичный маршрут.</p></div><div className="result-count">{filteredPlaces.length} мест</div></div><div className="catalog-toolbar"><div className="search-box compact"><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по названию, району или метро" /></div><button className="filter-btn"><ChevronDown size={16} /> Фильтры</button></div><div className="category-row catalog-cats">{categories.map((item) => <button key={item} className={category === item ? 'category active' : 'category'} onClick={() => setCategory(item)}>{item}</button>)}</div>{filteredPlaces.length ? <div className="place-grid wide">{filteredPlaces.map((place) => <PlaceCard key={place.id} place={place} selected={selectedIds.includes(place.id)} favorite={favorites.includes(place.id)} onSelect={onSelect} onFavorite={onFavorite} />)}</div> : <div className="empty-state"><Search size={30} /><h3>Ничего не нашли</h3><p>Попробуйте другой запрос или сбросьте категорию.</p><button className="secondary-btn" onClick={() => { setQuery(''); setCategory('Все') }}>Сбросить фильтры</button></div>}</main> }
-function RoutePage({ routePlaces, totalCost, onSave, onShare, onRemove }: { routePlaces: Place[]; totalCost: number; onSave: () => void; onShare: () => void; onRemove: (id: number) => void }) { return <main className="page-content route-page"><div className="page-intro"><div><span className="section-kicker">Ваш план на вечер</span><h1>Маршрут по центру Москвы</h1><p>30 декабря · старт в 16:00 · пешком</p></div><div className="route-actions"><button className="secondary-btn" onClick={onShare}><Share2 size={16} /> Поделиться</button><button className="primary-btn" onClick={onSave}><Bookmark size={16} /> Сохранить</button></div></div><div className="route-layout"><div className="route-list"><div className="route-summary"><div><strong>{routePlaces.length}</strong><span>точки</span></div><div><strong>4 ч 55 мин</strong><span>с прогулкой</span></div><div><strong>{totalCost.toLocaleString('ru-RU')} ₽</strong><span>на двоих</span></div></div>{routePlaces.length === 0 ? <div className="empty-state"><Route size={30} /><h3>Маршрут пока пуст</h3><p>Добавьте несколько мест из каталога.</p></div> : routePlaces.map((place, index) => <div className="route-stop" key={place.id}><div className="stop-number">{index + 1}</div><div className="stop-content"><div className="stop-top"><div><span className="section-kicker">{index === 0 ? 'Старт' : `Переход · ${index * 8} мин`}</span><h3>{place.name}</h3></div><button onClick={() => onRemove(place.id)}><X size={17} /></button></div><p>{place.description}</p><div className="stop-details"><span><Clock3 size={14} />{place.duration}</span><span><MapPin size={14} />{place.metro}</span><span><WalletCards size={14} />{place.price}</span></div></div></div>)}</div><div className="route-map"><div className="map-header"><span><Navigation size={16} /> Интерактивная карта</span><small>Демо-слой OpenStreetMap</small></div><div className="big-map"><div className="map-water water-a"></div><div className="map-water water-b"></div>{Array.from({ length: 10 }).map((_, i) => <div key={i} className={`map-road road-${i}`}></div>)}<svg className="route-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="18,68 36,32 58,55 78,22" /></svg>{routePlaces.map((place, i) => <div className={`big-pin bp-${i}`} key={place.id}><span>{i + 1}</span></div>)}<div className="map-scale">500 м</div></div><div className="map-legend"><span><i className="dot pink-dot"></i>Ваш маршрут</span><span><i className="dot blue-dot"></i>Метро</span></div></div></div></main> }
-function Favorites({ favorites, savedRoutes, onFavorite, onOpenRoute }: { favorites: number[]; savedRoutes: string[]; onFavorite: (id: number) => void; onOpenRoute: () => void }) { const favPlaces = places.filter((place) => favorites.includes(place.id)); return <main className="page-content"><div className="page-intro"><div><span className="section-kicker">Ваше личное</span><h1>Избранное</h1><p>Сохраняйте места и маршруты, чтобы вернуться к ним позже.</p></div></div><section className="favorites-block"><div className="section-heading"><h2>Сохранённые маршруты</h2><span>{savedRoutes.length}</span></div>{savedRoutes.length ? savedRoutes.map((route) => <button className="saved-route" key={route} onClick={onOpenRoute}><Route size={19} /><span>{route}<small>Сохранено сегодня · 4 точки</small></span><ArrowRight size={17} /></button>) : <div className="empty-inline"><Bookmark size={18} />Здесь появятся ваши маршруты</div>}</section><section className="favorites-block"><div className="section-heading"><h2>Любимые места</h2><span>{favPlaces.length}</span></div>{favPlaces.length ? <div className="place-grid">{favPlaces.map((place) => <PlaceCard key={place.id} place={place} selected={false} favorite onSelect={() => {}} onFavorite={onFavorite} />)}</div> : <div className="empty-state"><Heart size={30} /><h3>Пока пусто</h3><p>Нажмите на сердечко на карточке места, чтобы сохранить его.</p></div>}</section></main> }
-function Events({ onAdd }: { onAdd: (id: number) => void }) { const events = [{ title: 'Вечер короткого метра', place: 'Кинотеатр «Художественный»', date: 'Сегодня, 19:30', price: 'от 700 ₽', category: 'Кино', id: 6 }, { title: 'Открытая репетиция оркестра', place: 'ГЭС-2 Дом культуры', date: 'Завтра, 18:00', price: 'Бесплатно', category: 'Музыка', id: 5 }, { title: 'Зимняя экскурсия по галерее', place: 'Третьяковская галерея', date: '30 декабря, 15:00', price: 'от 800 ₽', category: 'Искусство', id: 8 }]; return <main className="page-content"><div className="page-intro"><div><span className="section-kicker">Афиша Москвы</span><h1>События рядом</h1><p>Демонстрационные данные — перед публикацией подключите официальные афиши.</p></div><div className="date-pill"><CalendarDays size={16} /> 29 декабря</div></div><div className="event-list">{events.map((event) => <article className="event-card" key={event.title}><div className="event-date"><strong>{event.date.split(',')[0]}</strong><span>{event.date.split(',')[1]}</span></div><div className="event-content"><span className="tag pink">{event.category}</span><h3>{event.title}</h3><p><MapPin size={15} />{event.place}</p><span className="event-price">{event.price}</span></div><button className="add-button" onClick={() => onAdd(event.id)}><Plus size={16} /> В маршрут</button></article>)}</div></main> }
-export default App
+export default App;
