@@ -1,5 +1,5 @@
 import OH from "opening_hours";
-import { places, byId, types, stations, type Place } from "./data.ts";
+import { legacy, places, byId, types, stations, type Place } from "./data.ts";
 export const date = (n = 0) =>
   new Date(Date.now() + 10800000 + n * 86400000).toISOString().slice(0, 10);
 export const clock = (n: number) =>
@@ -229,26 +229,100 @@ export function score(p: Place, a: Pref, ids: number[]) {
       : 0)
   );
 }
+const food = new Set([
+  "Кафе",
+  "Ресторан",
+  "Быстрая еда",
+  "Кондитерская",
+  "Пекарня",
+  "Бар",
+  "Мороженое",
+  "Фуд-корт",
+]);
+// Keep diverse categories even when dozens of cafes share the same block.
+export function discoveryPool(a: Pref) {
+  return a.interests.includes("Виды")
+    ? [...legacy.filter((p) => p.type === "Виды"), ...places]
+    : places;
+}
 export function suggest(a: Pref, pool: Place[] = places) {
-  pool = pool.slice(0, 120);
-  const ids: number[] = [];
-  while (ids.length < 6) {
-    const options = pool
-      .filter((p) => !ids.includes(p.id))
-      .map((p) => {
-        const row = plan(a, [...ids, p.id]).rows.at(-1)!;
-        return {
-          p,
-          row,
-          weight:
-            score(p, a, ids) + (row.status === null && !p.outside ? 4 : 0),
-        };
-      })
-      .filter((x) => !x.row.issue)
-      .sort((a, b) => a.weight - b.weight);
-    if (!options.length) break;
-    const best = options[0];
-    ids.push(best.p.id);
+  const counts = new Map<string, number>();
+  const candidates: Place[] = [];
+  for (const p of pool) {
+    const n = counts.get(p.type) || 0;
+    if (n >= (a.interests.includes(p.type) ? 24 : 10)) continue;
+    counts.set(p.type, n + 1);
+    candidates.push(p);
+    if (candidates.length >= 225) break;
+  }
+  const ids: number[] = [],
+    seen = new Set<string>(),
+    categories = new Set<string>();
+  let ate = false;
+  while (ids.length < 5) {
+    const r = plan(a, ids),
+      prev = r.rows.at(-1)?.p.point || stations[a.start];
+    let best: Place | undefined,
+      weight = Infinity;
+    for (const p of candidates) {
+      if (seen.has(p.name.toLowerCase())) continue;
+      const requested = a.interests.includes(p.type);
+      if (ate && food.has(p.type) && (!requested || categories.has(p.type)))
+        continue;
+      if (
+        !requested &&
+        [
+          "Клуб",
+          "Бар",
+          "Театр",
+          "Кино",
+          "Спорт",
+          "Бассейн",
+          "Стадион",
+          "События",
+          "Каток",
+          "Торговый центр",
+          "Квест",
+          "Батуты",
+          "Игры",
+          "Боулинг",
+          "Танцы",
+          "Быстрая еда",
+          "Фуд-корт",
+          "Книги",
+          "Библиотека",
+          "Рынок",
+          ...(a.format === "С детьми" ? [] : ["Детям"]),
+        ].includes(p.type)
+      )
+        continue;
+      if (a.format === "С детьми" && p.age) continue;
+      const d = distance(prev, p.point);
+      if (
+        d < (ids.length ? 0.065 : 0) ||
+        d > (a.mode === "Пешком" ? (requested ? 3.5 : 1.75) : 8)
+      )
+        continue;
+      const row = nextStop(a, p, prev, minutes(a.time) + r.total, r.cost);
+      if (row.issue || row.end > 1440) continue;
+      const cost =
+        score(p, a, ids) -
+        (requested && !categories.has(p.type) ? 8 : 0) +
+        (row.status === null && !p.outside ? 3 : 0) +
+        (categories.has(p.type) ? 5 : 0) +
+        (a.interests.length && !requested ? 1 : 0) +
+        (p.type === "Памятник" || p.type === "Арт-объект" ? 1.5 : 0) +
+        (p.type === "Парк" && !categories.has("Парк") ? -2 : 0);
+      if (cost < weight) {
+        weight = cost;
+        best = p;
+      }
+    }
+    if (!best) break;
+    ids.push(best.id);
+    seen.add(best.name.toLowerCase());
+    categories.add(best.type);
+    ate = ate || food.has(best.type);
   }
   return ids;
 }

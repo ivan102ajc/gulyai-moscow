@@ -1,0 +1,146 @@
+.proposal,
+.swap,
+.resumeNow {
+  border-radius: 24px;
+  padding: 20px;
+  margin: 12px 0 20px;
+  background: #eee8ff;
+  color: #28232a;
+  overflow-wrap: anywhere;
+}
+.proposal li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 9px 0;
+  font-weight: 700;
+}
+.proposal li b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #523891;
+  color: white;
+  font-size: 13px;
+}
+.proposal li small {
+  margin-left: auto;
+  text-align: right;
+}
+.proposal small,
+.swap small {
+  color: inherit;
+  font-size: 13px;
+}
+.proposal button {
+  margin: 12px 0 6px;
+  width: 100%;
+}
+.swap {
+  width: min(440px, 93vw);
+  max-height: 85dvh;
+  margin: auto;
+  overscroll-behavior: contain;
+}
+.swap::backdrop {
+  background: #160e28aa;
+}
+.swap .alternative {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+  width: 100%;
+  margin-top: 10px;
+  border-radius: 16px;
+  gap: 3px;
+}
+.resumeNow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.compactTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.compactTools button {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.compactTools button svg {
+  width: 17px;
+}
+.compactNote {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.compactNote summary {
+  font-size: 14px;
+}
+.proposal h3,
+.swap h3 {
+  margin: 10px 0;
+  font-size: 19px;
+  color: inherit;
+}
+.proposal p,
+.swap p {
+  color: inherit;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .proposal {
+    padding: 14px;
+  }
+  .proposal li {
+    font-size: 14px;
+  }
+  .proposal li small {
+    font-size: 11px;
+  }
+  .compactTools button {
+    font-size: 13px;
+    padding: 7px 9px;
+    gap: 4px;
+  }
+  .compactTools + details summary {
+    padding: 6px 0;
+  }
+}
+body .compactNote a:not(.leaflet-container a) {
+  display: inline;
+  min-height: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  font-size: inherit;
+}
+body p.compactNote {
+  font-size: 12px;
+}
+.night :is(.proposal, .swap, .resumeNow) {
+  background: #342e50;
+  color: #fff;
+}
+.night :is(.proposal, .swap, .resumeNow) :is(small, p, h3) {
+  color: #faf5ff;
+}
+@media (max-width: 480px) {
+  .compactNote summary,
+  .finder + details summary {
+    padding: 9px 0;
+    margin: 0;
+  }
+  .compactTools + details.compactNote {
+    margin: 0 0 6px;
+  }
+}

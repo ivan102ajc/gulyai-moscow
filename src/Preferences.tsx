@@ -1,3 +1,5 @@
+import { Proposal } from "./Ideas";
+import type { Trip } from "./planner";
 import { Check } from "lucide-react";
 import { stations } from "./data";
 import { isPast, date, types, type Pref } from "./planner";
@@ -28,8 +30,10 @@ export function Planner({
   set,
   submit,
   adjusting,
+  open,
 }: {
   adjusting: boolean;
+  open: (t: Trip) => void;
   a: Pref;
   set: (a: Pref) => void;
   submit: () => void;
@@ -53,6 +57,7 @@ export function Planner({
       }}
     >
       <h2>Планы на прогулку</h2>
+      {!adjusting && <Proposal a={a} open={open} />}
       <p>
         Проверьте параметры. Время московское. Бюджет на всех: расходы оцениваем
         по категории, цены площадок могут отличаться.

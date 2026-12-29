@@ -1,3 +1,4 @@
+import { Swap } from "./Ideas";
 import Navigator from "./Navigation";
 import { useRoads } from "./useRoads";
 import "./navigation.css";
@@ -45,6 +46,7 @@ import {
   decode,
   plan,
   suggest,
+  discoveryPool,
   clock,
   duration,
   distance,
@@ -138,6 +140,8 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 function App() {
+  const [swap, setSwap] = useState<number | null>(null),
+    [prior, setPrior] = useState<Trip | null>(null);
   const [tab, page] = useState(shared ? 2 : 0),
     [q, query] = useState(""),
     [trip, change] = useState<Trip>(
@@ -277,6 +281,7 @@ function App() {
       store("draft", [t]);
       window.history.replaceState(null, "", location.pathname);
     }
+    setPrior(null);
     say("");
     undo(null);
     page(n);
@@ -306,6 +311,7 @@ function App() {
       const firstNew = t.ids.findIndex((id) => !seen.has(id));
       advance(firstNew < 0 ? t.ids.length : firstNew, JSON.stringify(t));
     }
+    setPrior(null);
     change(t);
     if (location.hash) window.history.replaceState(null, "", location.pathname);
     if (
@@ -369,7 +375,7 @@ function App() {
                 normalize(x.name).includes(normalize(filter.text)),
             ),
           ]
-        : places;
+        : discoveryPool(a);
     return pool
       .filter(
         (p) =>
@@ -652,6 +658,21 @@ function App() {
       <main className="wrap">
         {tab === 0 && (
           <>
+            {step < ids.length && (
+              <div className="resumeNow">
+                <div>
+                  <small>
+                    {step ? `Пройдено ${step} из ${ids.length}` : "Ваш маршрут"}{" "}
+                    · {a.date}
+                  </small>
+                  <br />
+                  <b>Дальше · {byId[ids[step]].name}</b>
+                </div>
+                <button className="main" onClick={() => go(2)}>
+                  Продолжить прогулку
+                </button>
+              </div>
+            )}
             <section className="cover">
               <Skyline />
               {cat}
@@ -769,6 +790,10 @@ function App() {
           <>
             {q && <p>Запрос: «{q}» · разбор по ключевым словам</p>}
             <Planner
+              open={(t) => {
+                F({ fit: "1" });
+                update(t, 2);
+              }}
               adjusting={adjust && !!ids.length}
               a={draft}
               set={set}
@@ -785,7 +810,7 @@ function App() {
         {tab === 1 && (
           <>
             <h2>Места · {list.length.toLocaleString("ru")}</h2>
-            <div className="row">
+            <div className="compactTools">
               <button onClick={geo ? () => setGeo(null) : nearby}>
                 <LocateFixed />
                 {geo ? "Убрать геопозицию" : "Рядом со мной"}
@@ -805,6 +830,14 @@ function App() {
               >
                 {map ? "Списком" : "На карте"}
               </button>
+              {!geo && !!auto.length && !ids.length && (
+                <button
+                  className="main"
+                  onClick={() => update({ a, ids: auto }, 2)}
+                >
+                  Автоподбор · {auto.length}
+                </button>
+              )}
             </div>
             {geo && (
               <p>
@@ -819,39 +852,38 @@ function App() {
                 </button>
               </p>
             )}
-            <p hidden={!!geo}>
-              {a.date} · {a.people} чел. · {a.mode} · {duration(a.hours * 60)}
-              {a.interests.length ? " · " + a.interests.join(", ") : ""}
-            </p>
-            <div className={geo ? "hidden" : "row"}>
-              <button
-                onClick={() => {
-                  setAdjust(true);
-                  set(a);
-                  query("");
-                  go(5);
-                }}
-              >
-                <SlidersHorizontal />
-                {a.start} · {a.time} · {money(a.budget)}
-              </button>
-              {!!auto.length && !ids.length && (
+            <details className="compactNote" hidden={!!geo}>
+              <summary>
+                Параметры · {a.start} · {a.time}
+              </summary>
+              <p>
+                {a.date} · {a.people} чел. · {a.mode} · {duration(a.hours * 60)}
+                {a.interests.length ? " · " + a.interests.join(", ") : ""}
+              </p>
+              <div className={geo ? "hidden" : "row"}>
                 <button
-                  className="main"
-                  onClick={() => update({ a, ids: auto }, 2)}
+                  onClick={() => {
+                    setAdjust(true);
+                    set(a);
+                    query("");
+                    go(5);
+                  }}
                 >
-                  Автоподбор · {auto.length}
+                  <SlidersHorizontal />
+                  {a.start} · {a.time} · {money(a.budget)}
                 </button>
-              )}
-            </div>
-            <div className="row my-4 finder">
+              </div>
+            </details>
+            <div className="row finder">
               <input
                 aria-label="Поиск по каталогу"
                 placeholder="Название, район или метро"
                 value={filter.text || ""}
                 onChange={(e) => F({ ...filter, text: e.target.value })}
               />
-              <button onClick={() => F({})}>Сбросить всё</button>
+              {Object.values(filter).some(Boolean) && (
+                <button onClick={() => F({})}>Сбросить всё</button>
+              )}
             </div>
             <details>
               <summary>
@@ -894,17 +926,16 @@ function App() {
                 не подходит.
               </p>
             )}
-            <p className="note">
-              ©{" "}
+            <p className="compactNote">
+              Цены ≈ ·{" "}
               <a
                 href="https://www.openstreetmap.org/copyright"
                 target="_blank"
                 rel="noreferrer"
               >
-                OpenStreetMap
+                © OpenStreetMap
               </a>{" "}
-              · {stamp}. Суммы — запас по категории, не прайс. Время визита
-              ориентировочное.
+              · {stamp}
             </p>
             {map && !!list.length ? (
               <>
@@ -953,6 +984,19 @@ function App() {
         {tab === 2 && (
           <>
             <h2>Моя прогулка</h2>
+            {swap !== null && (
+              <Swap
+                i={swap}
+                trip={trip}
+                close={() => setSwap(null)}
+                choose={(next) => {
+                  update({ a, ids: next });
+                  setPrior(trip);
+                  setSwap(null);
+                  say("Остановка заменена");
+                }}
+              />
+            )}
             {!!ids.length && isPast(a) && (
               <div className="entry">
                 Время старта прошло.
@@ -1117,6 +1161,14 @@ function App() {
                         </p>
                         {links(p)}
                         <div className="row">
+                          {i >= step && (
+                            <button onClick={() => setSwap(i)}>Заменить</button>
+                          )}
+                          {prior && prior.ids[i] !== p.id && i >= step && (
+                            <button onClick={() => update(prior)}>
+                              Отменить замену
+                            </button>
+                          )}
                           <a
                             target="_blank"
                             rel="noreferrer"
