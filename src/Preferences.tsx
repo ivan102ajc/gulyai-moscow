@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { stations } from "./data";
 import { isPast, date, types, type Pref } from "./planner";
 export function Choice({
@@ -85,8 +86,16 @@ export function Planner({
         {pick("mood", "Настроение", ["Любая", "Тихо", "Активно"])}
         {pick("mode", "Как добираемся", ["Пешком", "Транспорт", "Авто"])}
       </div>
-      <h3>Что интересно?</h3>
-      <div className="row">
+      <div className="picktitle">
+        <h3>Что интересно?</h3>
+        <span aria-live="polite">Выбрано: {a.interests.length}</span>
+        {a.interests.length > 0 && (
+          <button type="button" onClick={() => set({ ...a, interests: [] })}>
+            Очистить выбор
+          </button>
+        )}
+      </div>
+      <div className="row interests">
         {types.map((x) => (
           <button
             type="button"
@@ -101,6 +110,7 @@ export function Planner({
               })
             }
           >
+            {a.interests.includes(x) && <Check aria-hidden="true" />}
             {x}
           </button>
         ))}

@@ -1,0 +1,259 @@
+html {
+  scroll-padding-bottom: 100px;
+}
+body button[aria-pressed="true"]:not(.shusha) {
+  color: white !important;
+  background: #302047 !important;
+  border-color: #302047 !important;
+}
+body.night button[aria-pressed="true"]:not(.shusha) {
+  background: #ffd05c !important;
+  color: #22192b !important;
+  border-color: #ffeab3 !important;
+}
+body .interests button {
+  border: 2px solid #948d9a;
+  min-height: 46px;
+  padding: 8px 14px;
+  gap: 6px;
+  scroll-margin-block: 14px;
+}
+body.night .interests button {
+  border-color: #777891;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #097bd0;
+  outline-offset: 3px;
+}
+.night button:focus-visible {
+  outline-color: #95d8ff;
+}
+.interests svg {
+  stroke-width: 3;
+}
+.picktitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.picktitle span {
+  font-weight: 750;
+}
+.picktitle button {
+  margin-left: auto;
+}
+.panel {
+  padding-bottom: 32px;
+}
+.navigator {
+  border-radius: 24px;
+  padding: 16px;
+  background: white;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.night .navigator {
+  background: #24253b;
+}
+.navigator .map {
+  height: clamp(290px, 49vh, 610px);
+  width: 100%;
+  margin: 0 !important;
+  position: relative;
+  top: 0;
+}
+.navtop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.navtop b {
+  display: block;
+  font-size: 19px;
+}
+.navinfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.navinfo details,
+.navinfo small {
+  width: 100%;
+  margin: 0;
+}
+.navinfo p {
+  margin: 0;
+}
+.navigator.immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  border-radius: 0;
+  padding: max(10px, env(safe-area-inset-top)) 12px
+    max(14px, env(safe-area-inset-bottom));
+  overflow: auto;
+}
+.immersive .map {
+  flex: 1;
+  min-height: 150px;
+}
+.pin.next {
+  background: #034dde;
+  box-shadow: 0 0 0 4px #034dde50;
+}
+.pin.done {
+  background: #21664f;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.map .pin {
+  box-shadow: 0 1px 5px #0005;
+}
+.map[data-offline]::before {
+  color: #222;
+}
+.map svg.leaflet-zoom-animated {
+  max-width: none;
+}
+.navinfo button,
+.navtop button {
+  padding: 10px 13px;
+}
+.itinerary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.itinerary .stop {
+  margin: 0;
+}
+.night .stop button {
+  border-color: #888ba2;
+}
+.night select,
+.night input:not(.search input) {
+  border-color: #787a97 !important;
+}
+.night .navigator button.main {
+  color: #191426;
+  background: #ffd05c;
+}
+@media (max-width: 840px) {
+  .itinerary {
+    grid-template-columns: 1fr;
+  }
+  .navigator {
+    padding: 11px;
+  }
+  .navinfo button {
+    font-size: 13px;
+    padding: 9px 10px;
+  }
+  .navtop b {
+    font-size: 16px;
+  }
+  .navinfo .row {
+    gap: 5px;
+  }
+  .picktitle button {
+    margin-left: 0;
+  }
+  .panel {
+    padding-bottom: 85px;
+  }
+  .interests {
+    gap: 9px;
+  }
+  .live {
+    padding: 14px;
+  }
+  .navigator.immersive .map {
+    height: auto;
+  }
+  .navigator.immersive .row {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+.navigator .map {
+  order: 0 !important;
+}
+.navigator .navtop {
+  order: -1;
+}
+.map .leaflet-overlay-pane svg {
+  max-width: none !important;
+}
+.leaflet-container a {
+  color: #004391;
+}
+.navigator .leaflet-marker-icon {
+  font-variant-numeric: tabular-nums;
+}
+.navigator.immersive .navinfo .row button {
+  padding: 8px;
+  min-width: 42px;
+  min-height: 44px;
+}
+.navigator.immersive .navinfo .row {
+  gap: 4px;
+}
+.navigator .navtop b {
+  overflow-wrap: anywhere;
+}
+.navigator .map .my-location {
+  pointer-events: none;
+}
+.navigator .map .pin.next {
+  background: #034dde;
+}
+.map .leaflet-marker-pane .gps {
+  border-radius: 50%;
+  border: 4px solid white;
+  background: #0060f5;
+  box-shadow:
+    0 0 0 9px #0053ef38,
+    0 1px 5px #0036a2;
+}
+.interests {
+  max-height: min(48dvh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: thin;
+  padding: 7px;
+  align-content: flex-start;
+  border-block: 1px solid var(--line);
+  scroll-padding: 8px;
+}
+.interests button {
+  scroll-margin: 6px;
+}
+.live small {
+  letter-spacing: 0;
+}
+.navigator .leaflet-control-attribution {
+  font-size: 10px;
+}
+@media (max-width: 680px) {
+  .navigator:not(.immersive) .map {
+    height: clamp(235px, 36dvh, 350px);
+  }
+  .navigator:not(.immersive) .navinfo {
+    gap: 6px;
+  }
+  .navinfo .row {
+    scroll-margin-bottom: 110px;
+  }
+  .navinfo b {
+    font-size: 14px;
+  }
+}

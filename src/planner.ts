@@ -148,8 +148,9 @@ export function nextStop(
   prev: number[],
   end: number,
   cost: number,
+  road?: number,
 ) {
-  const d = distance(prev, p.point),
+  const d = road ?? distance(prev, p.point),
     travel = Math.ceil(
       a.mode === "Пешком" ? d * 13 : a.mode === "Авто" ? d * 3 + 6 : d * 4 + 8,
     ),
@@ -171,14 +172,26 @@ export function nextStop(
             : "";
   return { p, d, status, travel, begin, end, wait: begin - arrival, issue };
 }
-export function plan(a: Pref, ids: number[]) {
+export function plan(
+  a: Pref,
+  ids: number[],
+  roads?: ({ meters: number; gap: number } | null)[],
+) {
   let prev = stations[a.start],
     end = minutes(a.time),
     km = 0,
     cost = 0;
-  const rows = ids.map((id) => {
+  const rows = ids.map((id, i) => {
     const p = byId[id];
-    const row = nextStop(a, p, prev, end, cost);
+    const road = roads?.[i];
+    const row = nextStop(
+      a,
+      p,
+      prev,
+      end,
+      cost,
+      road ? (road.meters + road.gap) / 1000 : undefined,
+    );
     prev = p.point;
     end = row.end;
     km += row.d;

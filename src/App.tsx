@@ -1,3 +1,6 @@
+import Navigator from "./Navigation";
+import { useRoads } from "./useRoads";
+import "./navigation.css";
 import { useState, lazy, Suspense, useEffect } from "react";
 import {
   Route,
@@ -246,8 +249,9 @@ function App() {
     mark(next);
     store("progress", next);
   }
+  const { roads, retry } = useRoads(trip, tab === 2);
   const { a, ids } = trip,
-    r = plan(a, ids),
+    r = plan(a, ids, roads),
     same = (t: Trip) => JSON.stringify(t) === JSON.stringify(trip),
     kept = saved.some(same);
   useEffect(() => {
@@ -996,6 +1000,16 @@ function App() {
                 </div>
               </div>
             )}
+            {!!ids.length && (
+              <Navigator
+                key={key + ":" + step}
+                trip={trip}
+                step={step}
+                retry={retry}
+                roads={roads}
+                advance={advance}
+              />
+            )}
             <div className="row my-4">
               <button
                 onClick={() => {
@@ -1067,15 +1081,18 @@ function App() {
                 </h3>
                 <p>
                   Сумма — примерный запас по категориям, не стоимость билетов.
-                  Переходы оценочные. Для навигации нажмите «Как добраться».{" "}
-                  {a.rain ? "Захватите зонт. " : ""}Перед выходом уточните часы
-                  работы.
+                  Время в пути приблизительное. «Как добраться» открывает Яндекс
+                  Карты. {a.rain ? "Захватите зонт. " : ""}Перед выходом
+                  уточните часы работы.
                 </p>
-                <div className="layout">
+                <div className="itinerary">
                   <div>
                     {r.rows.map(({ p, travel, begin, end, wait, issue }, i) => (
                       <div className="stop" key={p.id}>
                         <small>
+                          {roads?.[i]
+                            ? `${Math.round(roads[i]!.meters)} м по дорожкам · `
+                            : "Оценка · "}
                           В пути {travel} мин{" "}
                           {wait > 0 && " · ожидание " + duration(wait)}
                         </small>
@@ -1138,9 +1155,6 @@ function App() {
                       </div>
                     ))}
                   </div>
-                  <Suspense fallback={<p>Загружаем карту…</p>}>
-                    <CityMap start={a.start} ids={ids} />
-                  </Suspense>
                 </div>
               </>
             )}

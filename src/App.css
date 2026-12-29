@@ -51,7 +51,7 @@ button:not([aria-pressed="true"]):not(.main):not(.lime):not(.story):hover {
 button:active {
   transform: scale(0.97);
 }
-svg {
+svg.lucide {
   width: 19px;
   height: 19px;
   flex-shrink: 0;
